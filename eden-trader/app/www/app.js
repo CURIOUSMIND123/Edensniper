@@ -120,12 +120,15 @@ function tgts(c) {
   return c.targets.map((v, k) => `<span class="${c.hit && c.hit[k] ? 'ok' : ''}">T${k + 1} ${num(v, 0)}${k === 0 ? ' (' + esc(c.t1 || 'book half') + ')' : ''}${c.prob && c.prob[k] != null ? ' ' + c.prob[k] + '%' : ''}${c.hit && c.hit[k] ? ' ✓' : ''}</span>`).join(' · ');
 }
 
+// the breakout and magnet calls: right most often in 2026 (75-92% of them made money); see the Settings switch
+const CORE = ['breakout', 'magnet'];
+
 function callCard(c) {
   const side = c.side === 'BUY' ? 'buy' : 'sell';
   const res = c.open ? `<span class="open">open</span>` : `<b class="${c.pts > 0 ? 'ok' : 'no'}">${pts(c.pts)} pts</b>`;
   const hit = c.success ? `<span class="ok">✓ reached ${c.need} pts</span>` : (c.stopped ? `<span class="no">stop hit before ${c.need} pts</span>` : `<span class="muted">needs ${c.need} pts</span>`);
   return `<div class="call">
-    <div class="row"><div><span class="badge ${side}">${c.side}</span> <b>${esc(c.time)}</b> <span class="muted">${esc(c.setup)}</span></div><div>${res}</div></div>
+    <div class="row"><div><span class="badge ${side}">${c.side}</span> <b>${esc(c.time)}</b> <span class="muted">${esc(c.setup)}</span>${CORE.includes(c.setup) ? ' <span class="badge core">core</span>' : ''}</div><div>${res}</div></div>
     <div class="kv">
       <span>Entry</span><span>${num(c.entry)} · ${esc(c.option || '')}</span>
       <span>Stop</span><span>${num(c.stop)}${c.open && c.stop_now !== c.stop ? ' → now ' + num(c.stop_now) : ''}</span>
@@ -140,7 +143,7 @@ function callCard(c) {
 async function callsView() {
   if (!ready()) { $('calls').innerHTML = '<div class="empty">Set the server and key in Settings (⚙) first.</div>'; return; }
   try {
-    const [st, ev] = await Promise.all([getJSON('/api/state'), getJSON('/api/events?since=' + evLast)]);
+    const [st, ev] = await Promise.all([getJSON('/api/state'), getJSON('/api/events?all=1&since=' + evLast)]);
     evList = evList.concat(ev.events || []).slice(-30);           // only the new alerts come each time
     if (ev.last != null) evLast = Math.max(evLast, ev.last);
     live(true, 'updated ' + st.updated);
@@ -224,6 +227,7 @@ function settingsView() {
   $('s-key').value = cfg.key || '';
   optAlerts();
   btcAlerts();
+  coreAlerts();
 }
 
 // the option alerts switch is kept on the server, so the notification service (and every phone) follows it
@@ -238,6 +242,21 @@ async function optAlerts(change) {
     b.classList.toggle('primary', optOn);
   } catch (e) {
     b.textContent = 'Option alerts: ' + (e.message || 'cannot reach the server');
+  }
+}
+
+// notifications for the core calls only (breakout and magnet), kept on the server so the phone's service follows it
+let coreOn = null;
+async function coreAlerts(change) {
+  const b = $('s-core');
+  if (!ready()) { b.textContent = 'Core calls only: set the server and key first'; return; }
+  try {
+    const d = await getJSON('/api/settings' + (change == null ? '' : '?core_only=' + (change ? 1 : 0)));
+    coreOn = !!d.core_only;
+    b.textContent = coreOn ? 'Notify: breakout + magnet only (tap for every call)' : 'Notify: every call (tap for breakout + magnet only)';
+    b.classList.toggle('primary', coreOn);
+  } catch (e) {
+    b.textContent = 'Core calls only: ' + (e.message || 'cannot reach the server');
   }
 }
 
@@ -320,6 +339,7 @@ async function main() {
   $('s-test').onclick = testNotification;
   $('s-opt').onclick = () => { if (optOn !== null) optAlerts(!optOn); };
   $('s-btc').onclick = () => { if (btcOn !== null) btcAlerts(!btcOn); };
+  $('s-core').onclick = () => { if (coreOn !== null) coreAlerts(!coreOn); };
   $('s-save').onclick = async () => {
     cfg.server = ($('s-server').value || DEFAULT_SERVER).trim().replace(/\/+$/, '');
     if (!/^https?:\/\//.test(cfg.server)) cfg.server = 'https://' + cfg.server;

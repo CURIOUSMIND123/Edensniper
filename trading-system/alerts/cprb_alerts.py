@@ -2241,13 +2241,13 @@ def telegram(text):
         print(f"  (Telegram message failed: {e})")
         return False
 
-def alert(text, push=True, kind='info', index='', title=None):
+def alert(text, push=True, kind='info', index='', title=None, src=None):
     if push and said_today(text):
         push = False                  # sent already today (the program was restarted): not again
     print(('\a>>> ' if push else '    ') + text, flush=True)
     if push:
         telegram(text)
-        record_event(text, kind, index or text.split(' ', 1)[0], title=title)
+        record_event(text, kind, index or text.split(' ', 1)[0], title=title, **({'src': src} if src else {}))
 
 
 # ---------------- the app: events (notifications), today's calls, history ----------------
@@ -2313,6 +2313,7 @@ def app_settings(**change):
         for k in ('opt', 'btc'):
             SETTINGS.setdefault(k + '_alerts', False)
             SETTINGS.setdefault(k + '_from', 0)
+        SETTINGS.setdefault('core_only', False)      # notifications for the breakout and magnet calls only
     if change:
         for k in ('opt', 'btc'):
             if change.get(k + '_alerts') and not SETTINGS[k + '_alerts']:
@@ -2325,8 +2326,25 @@ def app_settings(**change):
             pass
     return dict(SETTINGS)
 
-def shown_event(e, st):
-    """Does the app get this alert? The option and Bitcoin alerts only while they are on."""
+CORE_SRC = ('BREAKOUT', 'MAGNET')  # the calls right most often in 2026 (75-92% made money): see WHAT_THE_TESTS_SHOW.md
+
+def call_src(mid):
+    """The call (setup) a message belongs to - its entry, book-half, exit, a skipped signal - or None for the day's news."""
+    if not isinstance(mid, tuple) or not mid:
+        return None
+    if mid[0] == 'vskip':
+        return mid[1]
+    if mid[0] in ('re-arm', 're-cancel'):
+        return 'SECOND CHANCE'
+    if mid[0] == 'cprnone':
+        return 'CPR BREAK'
+    return mid[0] if isinstance(mid[0], str) and mid[0].isupper() else None
+
+def shown_event(e, st, all_calls=False):
+    """Does the app get this alert? The option and Bitcoin alerts only while they are on; with 'core_only' on, the phone's
+    notifications carry only the breakout and magnet calls (the app's own list asks for all of them: all_calls)."""
+    if not all_calls and st.get('core_only') and e.get('src') and e['src'] not in CORE_SRC:
+        return False
     k = {'option': 'opt', 'btc': 'btc'}.get(e.get('kind'))
     return not k or (st[k + '_alerts'] and e['id'] > st[k + '_from'])
 
@@ -3621,11 +3639,12 @@ def serve_chart(names):
                 q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
                 since = int((q.get('since') or ['0'])[0] or 0)
                 st = app_settings()
+                every = q.get('all', ['0'])[0] == '1'          # the app's alert list: every call; the phone service: as set
                 body, ctype = json.dumps(dict(last=EVENTS[-1]['id'] if EVENTS else 0,
-                                              events=[e for e in EVENTS if e['id'] > since and shown_event(e, st)][-50:])).encode(), 'application/json'
+                                              events=[e for e in EVENTS if e['id'] > since and shown_event(e, st, every)][-50:])).encode(), 'application/json'
             elif self.path.startswith('/api/settings'):
                 q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
-                ch = {k: q[k][0] == '1' for k in ('opt_alerts', 'btc_alerts') if k in q}
+                ch = {k: q[k][0] == '1' for k in ('opt_alerts', 'btc_alerts', 'core_only') if k in q}
                 body, ctype = json.dumps(app_settings(**ch)).encode(), 'application/json'
             elif self.path.startswith('/api/history'):
                 body, ctype = json.dumps(history_all()).encode(), 'application/json'
@@ -3855,7 +3874,7 @@ def live(names, lots, ladder, plan_only=False, forever=False):
                 if first and mk < got - 1:
                     print('    [earlier today] ' + text)
                 else:
-                    alert(text, push, kind=kind_of(mid), index=cx['name'])
+                    alert(text, push, kind=kind_of(mid), index=cx['name'], src=call_src(mid))
             if DELTA_CALLS:
                 delta_tags(cx, ts, mnow)
                 for t in ts:
@@ -3866,7 +3885,7 @@ def live(names, lots, ladder, plan_only=False, forever=False):
                         alert(f"{cx['name']} {hhmm(t['m'])} {sd} (PAPER, order flow) at {f2(t['e'])}: the {t['src']} "
                               f"{'BUY' if t['side'] > 0 else 'SELL'} is confirmed by the delta - {delta_word(g)}. The same "
                               f"trade (stop {f2(t['stp0'])}); paper only, to see whether calls the delta agrees with do better.",
-                              kind='delta', index=cx['name'], title=f"{cx['name']} {sd} (paper) {f2(t['e'])}")
+                              kind='delta', index=cx['name'], title=f"{cx['name']} {sd} (paper) {f2(t['e'])}", src=t['src'])
             last_c[n] = c1
             if CHART:
                 chart_update(n, cx, c_all, ts, got, today)

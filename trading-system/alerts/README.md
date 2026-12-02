@@ -113,6 +113,11 @@ FAILED the 2024-2026 re-check (`research/quant/btc_stop_autopsy.py`, the same ru
 2026 +$1,358 a BTC, no better than random entries, so the screen marks it "watch only"; nothing tested on BTC beat a
 coin flip (`btc_scalp.py`, `btc_confluence.py`, `btc_signs.py`).
 
+Core calls only (from 3 December 2026; `/api/settings?core_only=1`, the app's Settings switch): each call's alerts (its
+entry, book-half, exit, a skipped signal, a second-chance order, its D paper alert) carry the call's setup (`src`,
+from `call_src()`); with `core_only` on, `/api/events` leaves out every call but `CORE_SRC` (BREAKOUT, MAGNET) for the
+phone's notification service, while the app's own alert list asks with `all=1` and gets every call.
+
 The option sellers' box (from 3 December 2026; the Options screen's Box button and a line over the chain): the put
 wall (the most put OI at or below price) and the call wall (the most call OI at or above it, the money +/- 8 strikes),
 the next walls, where price is in the box (its middle half: the sellers' theta zone), the OI at the walls (in lakh)

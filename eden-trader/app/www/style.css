@@ -24,6 +24,7 @@ h2{margin:4px 0 12px}h3{margin:18px 0 8px;font-size:15px;color:var(--muted);font
 .status{font-size:13px;color:var(--muted);margin-top:4px}
 .call{border-top:1px solid var(--line);padding:10px 0 4px;margin-top:8px}
 .badge{display:inline-block;border-radius:6px;padding:1px 8px;font-weight:700;font-size:13px;color:#fff}
+.badge.core{background:#fff4c2;color:#7a5b00;font-size:11px;padding:0 6px;vertical-align:1px}
 .buy{background:var(--green)}.sell{background:var(--red)}
 .ok{color:var(--green)}.no{color:var(--red)}.open{color:var(--amber)}
 .kv{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;font-size:14px;margin-top:6px;font-variant-numeric:tabular-nums}

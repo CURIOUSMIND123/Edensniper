@@ -2222,6 +2222,26 @@ Box button: the walls, where price is, OI change at the walls, the PCR's 30-minu
 change, the clock), and `/api/oi_files` serves the recorded chains so the live-OI rules can be re-tested with more
 days.
 
+## Which of the app's calls to take: accuracy against money (its 2026 history, 3 December 2026)
+
+The calls the app actually sent from 1 January to 2 December 2026 (549; its history), by call type: the share that
+made money (Jan-Aug / Sep-Dec): Nifty breakout 78% / 80%, Sensex breakout 91% / 69%, Sensex magnet 92% / 75%; open
+high low 57-63%, gap fill 57-80%; volume line 52-59% falling to 27-37%; CPR break 38-52%; second chance 30-44%. Sensex
+made money with every call type in both halves; Nifty's CPR break, open high low and volume line made about nothing
+from September. Rupees: one lot, an ATM option moving about half as much as the index (Rs 32.5 a Nifty point, Rs 10 a
+Sensex point), no time decay or brokerage.
+
+| Plan | Jan-Aug | Sep-Dec | Worst month | Longest losing run |
+|---|---|---|---|---|
+| Breakout + magnet, both indices | 91 calls, 85% made money, ~Rs 32,400 | 44 calls, 75%, ~Rs 22,600 | −Rs 2,504 | 5 |
+| Every Sensex call + Nifty breakouts | 243 calls, 63%, ~Rs 1,16,700 | 104 calls, 56%, ~Rs 31,800 | −Rs 4,243 | 5 |
+| Every call | 388 calls, 60%, ~Rs 1,81,100 | 161 calls, 51%, ~Rs 28,300 | −Rs 4,243 | 7 |
+| Chosen on Jan-Aug (60%+ success and profit) | 207 calls, 66% success, ~Rs 1,33,400 | 90 calls, 59%, ~Rs 20,400 | −Rs 7,568 | |
+
+- The most accurate calls (breakout, magnet) made a little less than everything since September with half the calls
+  and much smaller bad months; every call made the most in January - August. The groups were chosen looking at 2026.
+- The app's Settings has "Core calls only": notifications for the breakout and magnet calls only (off by default).
+
 ## How to re-check all of this
 
 - `python research/fair_price_backtest.py` downloads the candles and re-runs the Fair Price test.
