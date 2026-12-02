@@ -3516,6 +3516,21 @@ def serve_chart(names):
                 except Exception as e:
                     body = json.dumps(dict(error=f"chart not available ({e})")).encode()
                 ctype = 'application/json'
+            elif self.path.startswith('/api/oi_files'):
+                # the option chains oi_recorder saved, for research: the list of days, or one day's file (gzip)
+                import re
+                q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+                f = q.get('f', [''])[0]
+                if not f:
+                    have = sorted(x for x in os.listdir(OI_DIR) if x.endswith('.jsonl')) if os.path.isdir(OI_DIR) else []
+                    body, ctype = json.dumps([[x, os.path.getsize(os.path.join(OI_DIR, x))] for x in have]).encode(), 'application/json'
+                elif re.fullmatch(r'\d{4}-\d{2}-\d{2}-[a-z]+\.jsonl', f) and os.path.exists(os.path.join(OI_DIR, f)):
+                    import gzip
+                    with open(os.path.join(OI_DIR, f), 'rb') as fh:
+                        body = gzip.compress(fh.read())
+                    ctype = 'application/gzip'
+                else:
+                    body, ctype = json.dumps(dict(error='no such file')).encode(), 'application/json'
             elif self.path.startswith('/api/btc'):
                 try:
                     body = json.dumps(dict(btc_chart(), pv=page_ver('BTC_HTML'))).encode()
