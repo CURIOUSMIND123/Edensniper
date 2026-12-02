@@ -113,6 +113,16 @@ FAILED the 2024-2026 re-check (`research/quant/btc_stop_autopsy.py`, the same ru
 2026 +$1,358 a BTC, no better than random entries, so the screen marks it "watch only"; nothing tested on BTC beat a
 coin flip (`btc_scalp.py`, `btc_confluence.py`, `btc_signs.py`).
 
+The option sellers' box (from 3 December 2026; the Options screen's Box button and a line over the chain): the put
+wall (the most put OI at or below price) and the call wall (the most call OI at or above it, the money +/- 8 strikes),
+the next walls, where price is in the box (its middle half: the sellers' theta zone), the OI at the walls (in lakh)
+and its 15-minute change, a wall defended (OI +3% in 10 minutes with price at it) or breaking (price 0.08% through,
+OI -3%), the PCR and its 30-minute change, the ATM straddle and its 1-hour change (chop: -5% with price in a 0.25%
+range), the clock (09:45, the 14:15-14:52 square-off window). Information only, from `seller_box()` with the live
+chain and today's recorded one; `research/quant/seller_box.py` tested these rules (WHAT_THE_TESTS_SHOW.md).
+`/api/oi_files` lists the recorded chains (`oi_recorder`) and `/api/oi_files?f=<day>-<index>.jsonl` returns one day's,
+gzipped, for research (with the key).
+
 The indicator on the option charts (from 21 October 2026): each option chart shows the indicator's own BUY / SELL calls
 on that option's candles (`option_trades()`), worked out as TradingView runs the indicator there: an option's price is
 under 50,000, so the Nifty settings (yesterday's POC, no volume check, stops at most 55 points), the CPR from the

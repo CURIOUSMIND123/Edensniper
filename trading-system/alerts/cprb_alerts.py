@@ -378,6 +378,127 @@ def oi_recorder(names):
     OI_THREAD.append(threading.Thread(target=run, daemon=True))
     OI_THREAD[0].start()
 
+BOX_NEAR = 8                       # the seller box looks at the money +/- this many strikes
+BOX_REC = {}
+
+def rec_today(n):
+    """Today's recorded option chains (oi_recorder): {minute: row}, read again when the file changes."""
+    day = str(now_ist().date())
+    f = os.path.join(OI_DIR, f"{day}-{n}.jsonl")
+    try:
+        mt = os.path.getmtime(f)
+    except OSError:
+        return {}
+    c = BOX_REC.get(n)
+    if c and c[0] == mt and c[1] == day:
+        return c[2]
+    rows = {}
+    with open(f) as fh:
+        for line in fh:
+            try:
+                r = json.loads(line)
+                rows[r['m']] = r
+            except (ValueError, KeyError):
+                pass
+    BOX_REC[n] = (mt, day, rows)
+    return rows
+
+def seller_box(n, ch):
+    """The option sellers' box (asked on 2 December 2026), as information on the Options screen - not calls: the walls
+    (the most put OI at or below price, the most call OI at or above it, the money +/- BOX_NEAR strikes) and the next
+    ones; where price is in the box (its middle half: the sellers' theta zone); the OI at the walls and its change over
+    15 minutes; the wall when price is at it (OI up 3%+ in 10 minutes: defended; price 0.08% through it and OI down
+    3%+: breaking); the PCR and its 30-minute change; the at-the-money straddle and its 1-hour change (lost 5%+ with
+    price in a 0.25% range: chop); the clock. research/quant/seller_box.py tested these as rules (WHAT_THE_TESTS_SHOW.md)."""
+    spot, rows = ch.get('spot'), ch.get('rows') or []
+    if not spot or len(rows) < 3:
+        return None
+    ks = [r['k'] for r in rows]
+    step = min(b - a for a, b in zip(ks, ks[1:]) if b > a)
+    atm = min(ks, key=lambda k: abs(k - spot))
+    near = [r for r in rows if abs(r['k'] - atm) <= BOX_NEAR * step]
+    puts = sorted((r for r in near if r['k'] <= spot and r['pe'] and r['pe']['oi']), key=lambda r: -r['pe']['oi'])[:2]
+    calls = sorted((r for r in near if r['k'] >= spot and r['ce'] and r['ce']['oi']), key=lambda r: -r['ce']['oi'])[:2]
+    if not puts or not calls:
+        return None
+    sup, res = puts[0], calls[0]
+    S, R = sup['k'], res['k']
+    pos = (spot - S) / (R - S) if R > S else 0.5
+    zone, ztext = (('middle', "in the middle half of the box: the sellers' theta zone - no option buying") if 0.25 <= pos <= 0.75 else
+                   ('support', 'near the put wall: a dip under it that closes back above = the sellers defending (BUY CALL idea)') if pos < 0.25 else
+                   ('resistance', 'near the call wall: a poke over it that closes back below = the sellers defending (BUY PUT idea)'))
+    now = now_ist()
+    m = now.hour * 60 + now.minute
+    rec = rec_today(n) if ch.get('live') else {}
+    def back(k):
+        for j in range(4):
+            r = rec.get(m - k - j)
+            if r:
+                return r
+        return None
+    def oi_at(r, k, kind):
+        for x in (r or {}).get('k', []):
+            if x[0] == k:
+                return x[1] if kind == 'CE' else x[3]
+        return None
+    def chg(k, kind, mins, now_oi):
+        a = oi_at(back(mins), k, kind)
+        return (now_oi - a) / a if a and now_oi is not None else None
+    pct = lambda x: '-' if x is None else f"{x:+.1%}"
+    p15, c15 = chg(S, 'PE', 15, sup['pe']['oi']), chg(R, 'CE', 15, res['ce']['oi'])
+    p10, c10 = chg(S, 'PE', 10, sup['pe']['oi']), chg(R, 'CE', 10, res['ce']['oi'])
+    wall = '-'
+    if abs(spot - R) <= R * 0.0005 and c10 is not None and c10 >= 0.03:
+        wall = f"call wall {R:,.0f} defended: call OI {pct(c10)} in 10 min (sellers adding) - take profit on calls"
+    elif spot >= R * 1.0008 and c10 is not None and c10 <= -0.03:
+        wall = f"call wall {R:,.0f} breaking: call OI {pct(c10)} in 10 min (sellers covering) - squeeze up"
+    elif abs(spot - S) <= S * 0.0005 and p10 is not None and p10 >= 0.03:
+        wall = f"put wall {S:,.0f} defended: put OI {pct(p10)} in 10 min - take profit on puts"
+    elif spot <= S * 0.9992 and p10 is not None and p10 <= -0.03:
+        wall = f"put wall {S:,.0f} breaking: put OI {pct(p10)} in 10 min - slide down"
+    r30 = back(30)
+    dpcr = (ch['pcr'] - r30['pcr']) if r30 and r30.get('pcr') and ch.get('pcr') else None
+    pcr_txt = f"{ch.get('pcr')}" + ('' if dpcr is None else f" (30 min {dpcr:+.2f}" + (': puts being written (bullish shift)' if dpcr >= 0.08 else
+                                                                                   ': calls being written (bearish shift)' if dpcr <= -0.08 else '') + ')')
+    if ch.get('pcr') and ch['pcr'] < 0.62:
+        pcr_txt += ' - very low: squeeze-up risk'
+    elif ch.get('pcr') and ch['pcr'] > 1.45:
+        pcr_txt += ' - very high: drop risk'
+    a_row = next((r for r in rows if r['k'] == atm), None)
+    strad = (a_row['ce']['ltp'] + a_row['pe']['ltp']) if a_row and a_row['ce'] and a_row['pe'] and a_row['ce']['ltp'] and a_row['pe']['ltp'] else None
+    r60 = back(60)
+    s60 = None
+    if r60:
+        x = next((x for x in r60['k'] if x[0] == atm), None)
+        s60 = (x[2] + x[4]) if x and x[2] and x[4] else None
+    spots = [r['spot'] for k, r in rec.items() if m - 60 <= k <= m and r.get('spot')]
+    rng = (max(spots) - min(spots)) / spot if len(spots) > 30 else None
+    sch = (strad - s60) / s60 if strad and s60 else None
+    chop = sch is not None and rng is not None and sch <= -0.05 and rng <= 0.0025
+    strad_txt = '-' if not strad else f"{strad:,.1f}" + ('' if sch is None else f" (1 h {pct(sch)})") + \
+        ('' if rng is None else f"; price range 1 h {rng:.2%}") + (' - CHOP: sellers winning, no option buying' if chop else '')
+    clock = ('market closed' if not ch.get('live') else
+             'before 09:45: no entries yet (the opening swings)' if m < 585 else
+             '14:15 - 14:52: intraday shorts / longs square off (MIS) - squeeze window' if 855 <= m < 892 else
+             'after 14:52: out of intraday trades (MIS square-off from 15:00)' if m >= 892 else 'normal hours')
+    lot = ch.get('lot') or 1
+    big = lambda x: f"{x * lot / 1e5:,.1f} L"                       # in lakh (contracts x lot), as NSE / Groww show it
+    return dict(sup=S, res=R, zone=zone, chop=chop,
+                text=f"Seller box {S:,.0f} - {R:,.0f}: " + ztext,
+                rows=[["Box (sellers' range)", f"put wall {S:,.0f} - call wall {R:,.0f} (width {R - S:,.0f}); price at {pos:.0%} of it"],
+                      ['Where price is', ztext],
+                      ['Next walls', f"puts {puts[1]['k']:,.0f}, calls {calls[1]['k']:,.0f}" if len(puts) > 1 and len(calls) > 1 else '-'],
+                      ['Put wall OI', f"{big(sup['pe']['oi'])} (today {'+' if sup['pe']['doi'] >= 0 else '-'}{big(abs(sup['pe']['doi']))}; 15 min {pct(p15)})"],
+                      ['Call wall OI', f"{big(res['ce']['oi'])} (today {'+' if res['ce']['doi'] >= 0 else '-'}{big(abs(res['ce']['doi']))}; 15 min {pct(c15)})"],
+                      ['At a wall', wall],
+                      ['PCR', pcr_txt],
+                      ['ATM straddle', strad_txt],
+                      ['Clock', clock],
+                      ['Tested', BOX_TESTED]])
+
+BOX_TESTED = ('information, not calls: as trading rules (wall sweeps, the 14:15 clock, breadth) these lost money over '
+              '2025-2026, and skipping the app\'s calls in the middle of the box or before 09:45 would have cut its profit')
+
 def option_chart(ex, t, fresh=20.0):
     """One option contract: today's 1-minute candles (Upstox, complete minutes; the last session's before the open),
     the minutes after them from the live prices, and the option's CPR from its previous day."""
@@ -2814,6 +2935,10 @@ button.on{color:#2962ff;background:#f0f3fa;font-weight:600}
 #c{position:absolute;inset:0}
 #side{width:min(48vw,380px);border-left:1px solid #e0e3eb;display:flex;flex-direction:column;min-height:0}
 #sidehead{display:flex;flex-wrap:wrap;gap:2px 8px;padding:5px 6px;font-size:11px;color:#787b86;border-bottom:1px solid #e0e3eb}
+#sidehead .bx{flex-basis:100%;font-weight:600;padding:2px 0}
+#sidehead .bx.middle{color:#787b86}#sidehead .bx.support{color:#089981}#sidehead .bx.resistance{color:#f23645}
+#boxp{position:fixed;left:0;right:0;bottom:0;max-height:60%;overflow:auto;background:#ffffff;border-top:1px solid #e0e3eb;z-index:6;box-shadow:0 -4px 16px rgba(0,0,0,0.12)}
+#boxp h4{margin:8px;font-size:13px}#boxp table{width:100%;table-layout:fixed}#boxp td{text-align:left;font-size:12px;padding:3px 8px;vertical-align:top;white-space:normal;overflow-wrap:anywhere}#boxp td:first-child{color:#787b86;width:34%}
 #chain{flex:1;overflow:auto;-webkit-overflow-scrolling:touch}
 table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
 th{position:sticky;top:0;background:#f0f3fa;color:#787b86;font-weight:normal;font-size:11px;padding:5px 3px;z-index:1}
@@ -2856,11 +2981,12 @@ body.table #left{flex:none}
 </style></head><body>
 <div id="bar"><button data-i="nifty" class="on">NIFTY</button><button data-i="sensex">SENSEX</button><span class="sep"></span>
 <button data-tf="1">1m</button><button data-tf="3">3m</button><button data-tf="5" class="on">5m</button><span class="sep"></span>
-<button id="infob">Info</button><button id="tradesb">&#9776; Trades</button><button id="mode">OI table</button><button id="bell" title="BUY CALL / BUY PUT alerts from the option charts">&#128277; alerts off</button><div id="info"></div></div>
+<button id="infob">Info</button><button id="tradesb">&#9776; Trades</button><button id="boxb">Box</button><button id="mode">OI table</button><button id="bell" title="BUY CALL / BUY PUT alerts from the option charts">&#128277; alerts off</button><div id="info"></div></div>
 <div id="main">
 <div id="left"><div id="head"></div><div id="cw"><div id="c"></div><table id="tbl" class="hidden"></table></div></div>
 <div id="side"><div id="sidehead"></div><div id="chain"><table><thead id="th"></thead><tbody id="rows"></tbody></table><div id="msg">loading...</div></div></div>
 </div>
+<div id="boxp" class="hidden"><h4>Option sellers' box (tap Box to close)</h4><table id="boxt"></table></div>
 <div id="panel" class="hidden"><h4>Trades on this chart</h4>
 <table><thead><tr><th>Time</th><th>Trade</th><th>Entry</th><th>Stop</th><th>Result</th></tr></thead><tbody id="list"></tbody></table></div>
 <script src="/lwc.js"></script>
@@ -3012,6 +3138,13 @@ function render() {
   $('info').innerHTML = `expiry ${C.expiry || '-'}<br>${C.live ? 'live ' : ''}${C.at}`;
   $('sidehead').innerHTML = `<span>PCR <b class="${C.pcr >= 1 ? 'up' : 'dn'}">${C.pcr == null ? '-' : C.pcr}</b></span>` +
     `<span>Call OI wall <b class="dn">${(C.res || 0).toLocaleString('en-IN')}</b></span><span>Put OI wall <b class="up">${(C.sup || 0).toLocaleString('en-IN')}</b></span>`;
+  const B = C.box;
+  if (B && !B.error) {
+    $('sidehead').innerHTML += `<span class="bx ${B.zone}">${B.text}${B.chop ? ' | CHOP: no option buying' : ''}</span>`;
+    $('boxt').innerHTML = B.rows.map((r) => '<tr><td>' + r[0] + '</td><td>' + r[1] + '</td></tr>').join('');
+  } else {
+    $('boxt').innerHTML = '<tr><td>Not available</td><td>' + ((B && B.error) || 'the box needs the live option chain') + '</td></tr>';
+  }
   const mx = Math.max(1, ...C.rows.map((r) => Math.max(r.ce ? r.ce.oi : 0, r.pe ? r.pe.oi : 0)));
   let html = '', spotDone = false;
   const cols = table ? 7 : 3;
@@ -3118,6 +3251,7 @@ async function loadChart() {
 for (const b of document.querySelectorAll('#bar button')) b.onclick = () => {
   if (b.id === 'infob') { tblOn = !tblOn; try { localStorage.setItem('opttbl', tblOn ? 'on' : 'off'); } catch (e) {} $('tbl').classList.toggle('hidden', !tblOn || !$('tbl').innerHTML); b.classList.toggle('on', tblOn); return; }
   if (b.id === 'tradesb') { $('panel').classList.toggle('hidden'); b.classList.toggle('on', !$('panel').classList.contains('hidden')); return; }
+  if (b.id === 'boxb') { $('boxp').classList.toggle('hidden'); b.classList.toggle('on', !$('boxp').classList.contains('hidden')); return; }
   if (b.id === 'bell') { if (alertsOn !== null) bell(!alertsOn); return; }
   if (b.id === 'mode') { table = !table; try { localStorage.setItem('optmode', table ? 'table' : 'chain'); } catch (e) {} setMode(); return; }
   if (b.dataset.i) {
@@ -3498,8 +3632,14 @@ def serve_chart(names):
             elif self.path.startswith('/api/options'):
                 q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
                 n = q.get('i', ['nifty'])[0]
+                n = n if n in OPT_IDS else 'nifty'
                 try:
-                    body = json.dumps(dict(option_chain(n if n in OPT_IDS else 'nifty'), pv=page_ver('OPTIONS_HTML'))).encode()
+                    ch = option_chain(n)
+                    try:
+                        bx = seller_box(n, ch)
+                    except Exception as e:
+                        bx = dict(error=str(e))
+                    body = json.dumps(dict(ch, box=bx, pv=page_ver('OPTIONS_HTML'))).encode()
                 except Exception as e:
                     body = json.dumps(dict(error=f"option chain not available ({e})")).encode()
                 ctype = 'application/json'

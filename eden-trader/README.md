@@ -24,7 +24,9 @@ Nifty / Sensex CPR Breakout calls on your phone: an Android app with **notificat
   open interest and its change; the at-the-money strike in blue, the index price as an orange line, in-the-money
   sides shaded), and a live chart of any call or put you tap (1 / 3 / 5 minutes) with that option's own CPR and
   yesterday's high / low. Prices from Groww's public data every few seconds; the 1-minute candles from Upstox, the
-  minute still forming from the live prices. Also at /options on the server (with the key).
+  minute still forming from the live prices. Also at /options on the server (with the key). The **Box** button shows
+  the option sellers' box: the put / call OI walls, where price is in the box, the OI change at the walls, the PCR's
+  30-minute change, the ATM straddle's 1-hour change (chop) and the clock - information, not calls.
   Laid out like Groww on a computer (chart and chain side by side); on a phone the chart on top at full width and the
   chain under it; the
   PCR, the call OI wall (resistance) and the put OI wall (support) above the chain, OI bars per strike, an "OI

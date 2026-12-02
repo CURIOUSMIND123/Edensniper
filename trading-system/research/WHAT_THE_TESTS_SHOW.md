@@ -2166,6 +2166,62 @@ years, whatever the levels, indicators, order flow, open interest or funding sai
 the stop about four times the target, and then the costs (42 points a trade) make it lose. When a big move is coming
 can be seen; which way it goes could not.
 
+## The option-seller box: sweeps of the OI walls, the 14:15 clock, breadth (`seller_box.py`; 2 December 2026)
+
+Asked: an analysis of that day's 2:15 pm Sensex move (a sweep of the 1:45 pm low, call walls at 83,600 / 83,700, the
+MIS square-off window, Smallcap 100 green while Sensex fell, high IV) turned into a 4-state engine - MAP_BOX (no trade
+in the middle half of the box between the biggest put and call OI walls), DETECT_SWEEP (0.03-0.12% through a wall or
+the 30-minute low and back within 1-3 candles; OI and PCR confirming), CLOCK_ACCELERATOR (a fall 12:30-14:15 -> BUY
+into the 14:52 exit), WALL_DECISION (call OI +3% in 10 minutes at the wall: exit; price through it with call OI -3%:
+hold) - plus a chop kill-switch (ATM straddle -5% in an hour, price in a 0.25% range) and a breadth rule (index -0.8%,
+Smallcap 100 +0.2%). Back-tested over the last 3 months (1 September - 2 December 2026) and, to see if it lasts,
+January 2025 - August 2026; walls from the evening before (the exchanges' bhavcopy strike by strike,
+`fetch_strikes.py`), and with the live chain the server recorded every minute from 22 October (28 sessions; the at-the-
+money option's real price for the result). Stop: the sweep's extreme -5 / -15 points; target: the far wall -5 / -15
+(at least 1R); out by 14:52; costs 4 / 12 points.
+
+| Points (trades, won %) | Nifty 3 months | Nifty 2025 - Aug 2026 | Sensex 3 months | Sensex 2025 - Aug 2026 |
+|---|---|---|---|---|
+| sweeps of the walls | −110 (7, 14%) | −488 (41, 22%) | +677 (5, 40%) | −291 (58, 26%) |
+| sweeps of the 30-minute low / high | −925 (75, 16%) | −842 (399, 27%) | −951 (43, 21%) | +688 (317, 30%) |
+| both levels | −899 (74, 16%) | −1,167 (419, 26%) | +56 (44, 25%) | −101 (350, 29%) |
+| both + NIFTYBEES volume 1.5x | −243 (27, 22%) | −183 (139, 30%) | | |
+| clock: BUY at 14:15 after a 0.25% fall | +310 (18, 67%) | −438 (127, 31%, 2023 on) | +859 (18, 61%) | −1,884 (132, 30%, 2023 on) |
+| clock: SELL after a rise | −127 (11) | −658 (117) | −826 (11) | −1,803 (116) |
+| breadth −0.8% / +0.2%, out 15:25 | +105 (5) | −355 (17, 2023 on) | +213 (4) | −402 (25, 2023 on) |
+
+- With the live chain (22 October - 2 December): sweeps with the OI / PCR checks, the chop kill-switch and the wall
+  decision - Nifty 13 trades, 15% won, −156 points, the options −₹7,681; Sensex 9 trades, 56% won, +533 points, the
+  options +₹4,071 (one lot each). Without the OI checks: Nifty −197 / −₹3,653, Sensex −458 / −₹7,623. 28 sessions are
+  too few to trust either way; the recorder keeps collecting.
+- The breadth rule with milder numbers (index −0.5%, Smallcap +0.2%, out 15:25) made money in 2023, 2024 and 2025 on
+  both indices but lost in 2026 (Nifty −425, Sensex −936): not added.
+- 2 December itself, replayed with the rules as written: the box was 83,000 - 84,000 (the biggest put and call OI within
+  8 strikes), so at 14:10-14:15 price (83,390-83,475) sat in its middle half - no trade; the chop kill-switch was on at
+  13:40 and 14:30 (straddle −6 to −8% in an hour, range 0.23-0.28%); the 14:10 low went 14 points under the 30-minute
+  low (0.017%), short of the 0.03% a sweep needs. The 83,600 / 83,700 walls and the 1:45 pm low of the note were picked
+  after the fact; the rules did not take that trade.
+- The app's own calls (its history) by these rules, success % and points:
+
+| | Nifty Jan-Aug 2026 | Nifty Sep-Dec | Sensex Jan-Aug 2026 | Sensex Sep-Dec |
+|---|---|---|---|---|
+| all | 191, 57%, +2,221 | 77, 52%, +337 | 197, 58%, +10,891 | 84, 52%, +1,731 |
+| before 09:45 | 103, 63%, +1,200 | 38, 50%, +370 | 98, 62%, +4,328 | 42, 57%, +1,544 |
+| from 09:45 | 88, 50%, +1,021 | 39, 54%, −33 | 99, 54%, +6,562 | 42, 48%, +187 |
+| in the middle of the box | 131, 53%, +984 | 49, 55%, +561 | 125, 61%, +7,650 | 62, 53%, +1,827 |
+| at an edge / outside | 60, 67%, +1,237 | 28, 46%, −224 | 72, 53%, +3,241 | 22, 50%, −96 |
+| BUY low in the box / SELL high | 98, 63%, +1,626 | 31, 45%, +102 | 99, 57%, +3,590 | 34, 53%, +641 |
+| BUY high / SELL low | 93, 51%, +595 | 46, 57%, +234 | 98, 59%, +7,300 | 50, 52%, +1,090 |
+
+  Skipping the calls before 09:45 or in the middle of the box would have cut the profit in both periods; the app's
+  breakouts do better going with the move (BUY high in the box) than fading to the walls. The PCR's 30-minute change
+  (recorded days only, 8-11 calls a group) pointed opposite ways on the two indices.
+
+Conclusion: nothing of the box added as calls or filters. The app shows the box as information (the Options screen's
+Box button: the walls, where price is, OI change at the walls, the PCR's 30-minute change, the straddle's 1-hour
+change, the clock), and `/api/oi_files` serves the recorded chains so the live-OI rules can be re-tested with more
+days.
+
 ## How to re-check all of this
 
 - `python research/fair_price_backtest.py` downloads the candles and re-runs the Fair Price test.
