@@ -2242,6 +2242,44 @@ Sensex point), no time decay or brokerage.
   and much smaller bad months; every call made the most in January - August. The groups were chosen looking at 2026.
 - The app's Settings has "Core calls only": notifications for the breakout and magnet calls only (off by default).
 
+## Four "real money" measures instead of OI: volume profile, delta divergence, heavyweights, sweep recovery (`real_money.py`; 3 December 2026)
+
+Asked: track completed money rather than OI - today's intraday volume profile (POC, high-volume nodes), aggressive
+order flow (cumulative delta and its divergence from price), the top-5 heavyweights (HDFC Bank, Reliance, ICICI Bank,
+Infosys, TCS) moving together on rising turnover, and how fast a swept low is reclaimed (under 10 minutes on volume =
+a stop hunt). 2023-2025 and 2026, Nifty and Sensex, 1-minute candles. Limits: no free bid / ask volume, so delta is
+estimated from NIFTYBEES candles (volume x where the close sits in the range); NIFTYBEES volume also stands in for
+Sensex; no free history of expired futures, so no basis. Yardstick: from the moment, does price go 0.15% the expected
+way before 0.15% against (within an hour)? 50% = a coin.
+
+| Up / down first (events) | Nifty 2023-25 | Nifty 2026 | Sensex 2023-25 | Sensex 2026 |
+|---|---|---|---|---|
+| price back at today's POC: holds | 45% (153) | 37% (60) | 43% (139) | 38% (68) |
+| ... at a high-volume node: holds | 46% (850) | 44% (391) | 46% (940) | 47% (485) |
+| ... at a random price the day traded: holds | 45% (790) | 39% (373) | 44% (761) | 42% (396) |
+| new 30-min high, delta lower than at the earlier high: falls | 55% (369) | 61% (121) | 53% (349) | 55% (128) |
+| new 30-min high, delta higher too: falls | 51% | 52% | 51% | 51% |
+| new 30-min low, delta higher than at the earlier low: rises | 48% (1,821) | 46% (674) | 50% (1,815) | 47% (711) |
+| 0.2% move in 15 min, 4-5 heavyweights with it on rising turnover: continues | 58% (669) | 50% (209) | 59% (686) | 50% (237) |
+| ... 0-3 heavyweights with it: continues | 50% (240) | 58% (112) | 50% (209) | 57% (101) |
+| low swept, reclaimed within 10 min on above-average volume: rises | 49% (1,120) | 49% (491) | 49% (955) | 48% (472) |
+| low swept, reclaimed slowly (11-30 min): rises | 49% | 56% | 47% | 56% |
+
+- Volume nodes: price coming back to today's POC or a high-volume node held no more often than at any price the day
+  had traded; most such returns went through.
+- Delta: the one measure above 50% in both periods on both indices - a new high made on weaker buying (estimated
+  delta lower than at the earlier high) fell first 53-61% of the time. Too small to pay after costs at these
+  distances, and its mirror (a new low on stronger buying, the "absorption" in the note) did nothing (46-50%).
+- Heavyweights: moves backed by 4-5 of the 5 on rising turnover continued 58-59% in 2023-2025, but 50% in 2026, when
+  unbacked moves continued more (57-58%). Not steady.
+- Sweep speed: fast or slow, on volume or not, the reclaim was a coin flip; as trades (stop past the sweep, target
+  2x) every group lost on both indices in both periods.
+- The alert program's calls split by where they start in today's profile, by the session's delta, or by how many
+  heavyweights moved their way: no group was better in both periods on both indices.
+
+Conclusion: none of the four added as calls or filters; the delta divergence at new highs is the only steady hint,
+too small to trade.
+
 ## How to re-check all of this
 
 - `python research/fair_price_backtest.py` downloads the candles and re-runs the Fair Price test.
