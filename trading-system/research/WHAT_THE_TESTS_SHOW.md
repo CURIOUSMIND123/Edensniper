@@ -2280,6 +2280,38 @@ way before 0.15% against (within an hour)? 50% = a coin.
 Conclusion: none of the four added as calls or filters; the delta divergence at new highs is the only steady hint,
 too small to trade.
 
+## The 4-signal "comfortable entry" checklist (`checklist.py`; 3 December 2026)
+
+Asked: enter only when all four fire together - (1) a sweep 15-40 Sensex points (0.018-0.048%) under a swing low
+reclaimed within 10 minutes, (2) the reclaim minute's order flow positive, (3) heavyweights not dumping (3+ of HDFC
+Bank, Reliance, ICICI Bank, Infosys, TCS not down over 15 minutes) with the Midcap 100 and Smallcap 100 green, (4)
+150+ points (0.18%) of room to the nearest overhead level (today's open, the day's earlier swing highs and broken
+swing lows, yesterday's high / low / close, the CPR); stop past the sweep, target that level; one attempt per level,
+no trade otherwise, a fixed Rs 7,000 risk a trade. Swing low = the last 30 minutes' low; SELL the mirror; 2023-2026.
+
+| Trades, won %, result in R (Rs at 7,000 a trade) | Sensex 2023-25 | Sensex 2026 | Nifty 2023-25 | Nifty 2026 |
+|---|---|---|---|---|
+| 1. sweep + fast reclaim | 5,037, 32%, −1,310 R | 2,058, 34%, −552 R | 4,967, 29%, −1,339 R | 1,911, 31%, −470 R |
+| 1 + 2 order flow | 3,009, 33%, −722 R | 1,271, 34%, −315 R | 2,928, 29%, −782 R | 1,205, 32%, −276 R |
+| 1 + 3 heavyweights / breadth | 236, 32%, −55 R | 120, 43%, −21 R | 224, 27%, −56 R | 89, 37%, −4 R |
+| 1 + 4 room of 150+ points | 53, 28%, +9 R | 24, 38%, +4 R | 52, 33%, +13 R | 27, 33%, +16 R |
+| all four (the checklist) | 2 trades, −2.4 R | 2 trades, +2.7 R | 2 trades, +1.1 R | 1 trade, +14.1 R |
+
+- All four together fired 7 times in almost 4 years on the two indices - too rare to judge, and in practice "no
+  trade" nearly every day. The room condition is the rarest: intraday levels are close together, so 150 points of
+  clear room after a sweep is unusual.
+- A sweep with a fast reclaim alone lost heavily; order flow on the reclaim minute did not change the share of
+  winners; heavyweights / breadth helped Sensex in 2026 only. The one part that came out positive in both periods was
+  "sweep + fast reclaim + 150 points of room" (a 3-to-1 trade): 77 Sensex and 79 Nifty trades in 4 years, 28-38%
+  won, +4 to +16 R a period - few trades, near zero in points on Sensex 2023-2025, −1.6 R on Nifty's last 3 months.
+- 3 December itself (Upstox 1-minute data): the low was 83,282.75 at 10:47; at 10:55 the Midcap 100 was −0.20% (it
+  turned green only at 11:10, +0.05%) and the Smallcap 100 +0.22%; over the 15 minutes to 10:55 HDFC Bank was −0.51%,
+  Reliance −0.06%, Infosys −0.08% (2 of 5 not down); the nearest overhead level was 32-47 points away. So the
+  checklist as written gave no trade that morning.
+- The guardrails are sound risk control (fixed rupee risk, one attempt per level) but do not change which trades win.
+
+Conclusion: not added as calls; "sweep + fast reclaim + room of 150+" is the only piece worth watching, on few trades.
+
 ## How to re-check all of this
 
 - `python research/fair_price_backtest.py` downloads the candles and re-runs the Fair Price test.
