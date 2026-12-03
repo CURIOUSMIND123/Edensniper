@@ -992,7 +992,10 @@ def history(keys, first, last):
         c = cache.get(key)
         if not c or c['from'] > str(first):
             c = {'from': str(first), 'upto': str(first - dt.timedelta(days=1)), 'days': {}}
-        have = max(c['days']) if c['days'] else c['upto']    # the last session in hand: a run at night can find yesterday
+        # the last complete session in hand (a day saved with too few candles - fetched before it was all published -
+        # doesn't count, so it is asked for again; 3 December 2026 used 1 December as 'yesterday' because of one)
+        full = [d for d, mm in c['days'].items() if len(mm) >= 300]
+        have = max(full) if full else c['upto']
         if have < str(last):                                  # not published yet, so ask again from the day after it
             print(f"  downloading {key} candles {max(first, dt.date.fromisoformat(have) + dt.timedelta(days=1))} to {last} ...")
             new = fetch_range(key, max(first, dt.date.fromisoformat(have) + dt.timedelta(days=1)), last)
@@ -3751,7 +3754,28 @@ def load(names, today):
     for n in names:
         sess = {d: [(m,) + tuple(mm[m][:4]) for m in sorted(mm)] for d, mm in data[SPEC[n]['key']].items()}
         daily = fetch_daily(SPEC[n]['key'], t0 - dt.timedelta(days=80), t0 - dt.timedelta(days=1))
+        last_daily = max((d for d in daily if d < today), default=None)
+        if last_daily and len(sess.get(last_daily, [])) < 300:
+            # the exchange has the last session's daily candle but its 1-minute candles aren't all in: ask once more
+            try:
+                more = fetch_range(SPEC[n]['key'], dt.date.fromisoformat(last_daily), dt.date.fromisoformat(last_daily)).get(last_daily, {})
+                if len(more) >= 300:
+                    sess[last_daily] = [(m,) + tuple(more[m][:4]) for m in sorted(more)]
+                if last_daily not in vol or len(vol[last_daily]) < 300:
+                    vb = fetch_range(BEES, dt.date.fromisoformat(last_daily), dt.date.fromisoformat(last_daily)).get(last_daily, {})
+                    if len(vb) >= 300:
+                        vol[last_daily] = {m: v[4] for m, v in vb.items()}
+            except Exception as e:
+                print(f"  {SPEC[n]['name']}: {last_daily} candles not available ({e})")
         out[n] = context(SPEC[n], sess, vol, today, daily)
+        if last_daily and out[n]['prev'] != last_daily:
+            msg = (f"{SPEC[n]['name']} WARNING: the 1-minute candles of {last_daily} (the last session) are not complete, so "
+                   f"today's levels use {out[n]['prev']}: the CPR and the calls may be wrong. Restart the program later.")
+            print('  ' + msg)
+            try:
+                record_event(msg, 'info', SPEC[n]['name'], title=f"{SPEC[n]['name']}: levels may be wrong today")
+            except Exception:
+                pass
         if OIWALL_CALLS.get(n):
             try:
                 out[n]['walls'] = oi_walls(n, out[n]['prev'])
