@@ -122,6 +122,14 @@ assumed long calls and short puts), the basis and the futures' order-book imbala
 volatility, the futures' OI build-up and the 0.65-delta strikes. From 15:00 on an expiry day it uses the next
 expiry's chain. Each minute one row goes to DATA_DIR/flow/<day>.jsonl, so these measures can be tested once there is
 some history. The page is read from flow.html on every request (a change shows without a restart).
+The answer on top (`verdict()`): five votes per asset (Nifty / Sensex: heavyweights' gap, the basis' 15-minute change,
+the futures' order book +/-0.2, the futures' 15-minute OI build-up, price against the day's VWAP; crude / gold: volume
+surge, OI build-up, VWAP, the premium's change, 15-minute momentum; Bitcoin: taker flow, order book, basis, OI, the
+hour's VWAP); net 3+ the same way = BUY CALL / BUY PUT (BUY / SELL), held back outside the windows, with options dear
+(edge under 0.70) or after two losing Flow trades in a row that day. Each one is followed on paper (`track()`: the
+option's price for Nifty / Sensex, -18% / +30%; the price for the others, 1:2; an hour at most) in
+DATA_DIR/flow/signals.jsonl, its record shown on the screen; kind 'flow' events, shown in the app only while "Flow
+alerts" is on (`/api/settings?flow_alerts=1`).
 
 Core calls only (from 3 December 2026; `/api/settings?core_only=1`, the app's Settings switch): each call's alerts (its
 entry, book-half, exit, a skipped signal, a second-chance order, its D paper alert) carry the call's setup (`src`,

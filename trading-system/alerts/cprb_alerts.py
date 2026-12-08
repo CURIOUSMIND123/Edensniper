@@ -2316,12 +2316,12 @@ def app_settings(**change):
                 SETTINGS.update(json.load(f))
         except (OSError, ValueError):
             pass
-        for k in ('opt', 'btc'):
+        for k in ('opt', 'btc', 'flow'):
             SETTINGS.setdefault(k + '_alerts', False)
             SETTINGS.setdefault(k + '_from', 0)
         SETTINGS.setdefault('core_only', False)      # notifications for the breakout and magnet calls only
     if change:
-        for k in ('opt', 'btc'):
+        for k in ('opt', 'btc', 'flow'):
             if change.get(k + '_alerts') and not SETTINGS[k + '_alerts']:
                 SETTINGS[k + '_from'] = EVENTS[-1]['id'] if EVENTS else 0
         SETTINGS.update(change)
@@ -2351,7 +2351,7 @@ def shown_event(e, st, all_calls=False):
     notifications carry only the breakout and magnet calls (the app's own list asks for all of them: all_calls)."""
     if not all_calls and st.get('core_only') and e.get('src') and e['src'] not in CORE_SRC:
         return False
-    k = {'option': 'opt', 'btc': 'btc'}.get(e.get('kind'))
+    k = {'option': 'opt', 'btc': 'btc', 'flow': 'flow'}.get(e.get('kind'))
     return not k or (st[k + '_alerts'] and e['id'] > st[k + '_from'])
 
 def kind_of(mid):
@@ -3659,7 +3659,7 @@ def serve_chart(names):
                                               events=[e for e in EVENTS if e['id'] > since and shown_event(e, st, every)][-50:])).encode(), 'application/json'
             elif self.path.startswith('/api/settings'):
                 q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
-                ch = {k: q[k][0] == '1' for k in ('opt_alerts', 'btc_alerts', 'core_only') if k in q}
+                ch = {k: q[k][0] == '1' for k in ('opt_alerts', 'btc_alerts', 'flow_alerts', 'core_only') if k in q}
                 body, ctype = json.dumps(app_settings(**ch)).encode(), 'application/json'
             elif self.path.startswith('/api/history'):
                 body, ctype = json.dumps(history_all()).encode(), 'application/json'
@@ -3749,7 +3749,7 @@ def serve_chart(names):
     if FLOW_SCREEN:
         try:
             import flow
-            flow.start(DATA_DIR)
+            flow.start(DATA_DIR, notify=lambda text, title, a: record_event(text, 'flow', a.upper(), title=title))
         except Exception as e:
             print(f"  (flow screen not started: {e})")
     if CHART_HOST == '127.0.0.1' and not (CHART_KEY or CHART_KEY_SHA256):

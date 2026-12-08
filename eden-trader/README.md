@@ -27,7 +27,13 @@ Nifty / Sensex CPR Breakout calls on your phone: an Android app with **notificat
   queue (crude / gold: the premium over the world price x USD/INR; Bitcoin: perpetual minus index, funding, the order
   book), (D) realised against implied volatility; with the global regime (India VIX, S&P 500 futures, Brent,
   USD/INR), the futures' OI build-up, the 0.65-delta in-the-money strikes, the session windows and the option-buying
-  guardrails. Information, not calls; the server records it every minute to test it later. Also at /flow (with the key).
+  guardrails. At the top of each asset the answer in words: BUY CALL / BUY PUT (BUY / SELL for crude, gold and
+  Bitcoin) when 3 of its 5 signals agree net (Nifty / Sensex: heavyweights ahead of the index, the futures basis, the
+  futures order book, the futures' OI build-up, price against VWAP) inside the trading windows with options not too
+  dear, with the plan (the 0.65-delta strike, stop -18%, target +30%) and the reasons; otherwise WAIT and why. Each
+  signal is followed on paper to its stop, target or an hour and the screen shows that record; after two losing ones in
+  a row on an asset, none more that day. **Flow alerts** (Settings, off until turned on) send those signals and exits.
+  New and untested. Also at /flow (with the key).
 - **Options** (from 21 October 2026): the current expiry's option chain for Nifty and Sensex, live (prices, change,
   open interest and its change; the at-the-money strike in blue, the index price as an orange line, in-the-money
   sides shaded), and a live chart of any call or put you tap (1 / 3 / 5 minutes) with that option's own CPR and

@@ -38,8 +38,9 @@ STOCKS = [  # name, Upstox key, approximate weight % in Nifty, in Sensex
     ('Axis Bank', 'NSE_EQ|INE238A01034', 3.0, 3.5), ('SBI', 'NSE_EQ|INE062A01020', 3.0, 3.5)]
 INDEX = {'nifty': dict(name='NIFTY', groww='nifty', key='NSE_INDEX|Nifty 50', lot=65, wcol=2, imp=6, bas=5),
          'sensex': dict(name='SENSEX', groww='sp-bse-sensex', key='BSE_INDEX|SENSEX', lot=20, wcol=3, imp=20, bas=15)}
-MCX = {'crude': dict(name='CRUDE OIL (MCX)', sym='CRUDEOIL', intl='CL=F', conv=lambda p, inr: p * inr),
-       'gold': dict(name='GOLD (MCX)', sym='GOLD', intl='GC=F', conv=lambda p, inr: p * inr / 31.1035 * 10)}
+MCX = {'crude': dict(name='CRUDE OIL (MCX)', sym='CRUDEOIL', intl='CL=F', conv=lambda p, inr: p * inr, stop=0.004),
+       'gold': dict(name='GOLD (MCX)', sym='GOLD', intl='GC=F', conv=lambda p, inr: p * inr / 31.1035 * 10, stop=0.0025)}
+STOP = {'nifty': 0.18, 'sensex': 0.18, 'crude': 0.004, 'gold': 0.0025, 'btc': 0.004}   # options: of the premium; others: of the price
 YAHOO = {'vix': None, 'es': 'ES=F', 'brent': 'BZ=F', 'inr': 'INR=X', 'wti': 'CL=F', 'comex': 'GC=F'}
 STATE = {}                                 # asset -> its latest snapshot
 HIST = collections.defaultdict(lambda: collections.deque(maxlen=400))   # asset -> [(time, {numbers})]
@@ -188,6 +189,35 @@ def align(imp_dir, bas_dir, edge, gex):
         return 'no alignment: impulse and basis do not agree', 0, n
     return f"{'BUY' if d > 0 else 'SELL'} bias, {n} of 4 line up", d, n
 
+WORDS = {'nifty': ('BUY CALL', 'BUY PUT'), 'sensex': ('BUY CALL', 'BUY PUT'), 'btc': ('BUY', 'SELL'), 'crude': ('BUY', 'SELL'),
+         'gold': ('BUY', 'SELL')}
+
+def verdict(asset, votes, gates, plan_up, plan_dn, hold=''):
+    """votes: [(name, -1 / 0 / +1, reason)]; gates: reasons no new trade should start now. Three or more of the five votes
+    the same way (net) = a trade signal; two = a lean; less = no direction."""
+    score = sum(v for _, v, _ in votes)
+    up, dn = WORDS[asset]
+    why = [dict(v=v, t=t) for _, v, t in votes if t]
+    if abs(score) >= 3:
+        word = up if score > 0 else dn
+        if gates:
+            return dict(action='WAIT', tone='flat', lean=1 if score > 0 else -1, score=score, why=why, gates=gates, plan='', hold='',
+                        headline=f"{word} signal ({abs(score)} of 5), but not now: " + '; '.join(gates))
+        return dict(action=word, tone='up' if score > 0 else 'dn', lean=1 if score > 0 else -1, score=score, why=why, gates=[],
+                    plan=plan_up if score > 0 else plan_dn, hold=hold, headline=f"{word}: {abs(score)} of 5 signals agree")
+    lean = 1 if score > 0 else -1 if score < 0 else 0
+    return dict(action='WAIT', tone='flat', lean=lean, score=score, why=why, gates=gates, plan='', hold='',
+                headline=(f"leaning {'up' if lean > 0 else 'down'} ({abs(score)} of 5) - not enough yet" if abs(score) == 2 else
+                          'no clear direction - wait'))
+
+def oi_vote(p_now, p_then, oi_now, oi_then, min_move):
+    """Price and open interest over the last 15 minutes -> (vote, reason)."""
+    if None in (p_now, p_then, oi_now, oi_then) or abs(p_now - p_then) < min_move or oi_now == oi_then:
+        return 0, None
+    up, oiup = p_now > p_then, oi_now > oi_then
+    return (1 if up else -1), ('long build-up' if up and oiup else 'short covering' if up else 'short build-up' if oiup else
+                               'long unwinding') + ' in the futures (15 min)'
+
 # ---------------- each asset ----------------
 def index_snapshot(n):
     spec = INDEX[n]
@@ -209,9 +239,11 @@ def index_snapshot(n):
     rows = sorted((r['callOption']['strikePrice'] / 100, r.get('callOption') or {}, r.get('putOption') or {}) for r in oc['optionChains'] if r.get('callOption'))
     atm = min(rows, key=lambda r: abs(r[0] - S))[0] if rows else None
     near = [r for r in rows if atm and abs(r[0] - atm) <= 12 * (rows[1][0] - rows[0][0] if len(rows) > 1 else 50)]
-    opts, ivs, ditm = [], {}, {'CE': None, 'PE': None}
+    opts, ivs, ditm, prem = [], {}, {'CE': None, 'PE': None}, {}
     for K, ce, pe in near:
         for o, call in ((ce, True), (pe, False)):
+            if o and o.get('ltp'):
+                prem[f"{K:g} {'CE' if call else 'PE'}"] = float(o['ltp'])
             if not o or not T:
                 continue
             v = implied(float(o.get('ltp') or 0), S, K, T, call)
@@ -267,7 +299,39 @@ def index_snapshot(n):
         fair = S * R * max((fx - now.date()).days, 0) / 365 if S else None
     except ValueError:
         pass
-    nums = dict(spot=S, fut=F, basis=basis, obi=obi, gex=gx, flip=fl, atm_iv=atm_iv, rv=rv15, edge=edge, imp5=imp[5], act5=act[5], gap5=gap5, foi=foi, align=d, n=nal)
+    vwap = float(lp.get('vwapPrice') or 0) or None
+    ov, ot = oi_vote(F, past(n, 'fut', 15), foi, past(n, 'foi', 15), spec['bas'])
+    votes = [('heavyweights', imp_dir, 'heavyweights pushing up ahead of the index' if imp_dir > 0 else
+              'heavyweights pulling down ahead of the index' if imp_dir < 0 else None),
+             ('basis', 0 if db is None else 1 if db >= spec['bas'] else -1 if db <= -spec['bas'] else 0,
+              None if db is None or abs(db) < spec['bas'] else 'futures bought ahead of spot' if db > 0 else 'futures sold ahead of spot'),
+             ('order book', 0 if obi is None else 1 if obi >= 0.2 else -1 if obi <= -0.2 else 0,
+              None if obi is None or abs(obi) < 0.2 else 'more buyers than sellers queued in the futures' if obi > 0 else
+              'more sellers than buyers queued in the futures'),
+             ('futures OI', ov, ot),
+             ('VWAP', 0 if not vwap else 1 if S > vwap * 1.0005 else -1 if S < vwap * 0.9995 else 0,
+              None if not vwap or abs(S / vwap - 1) < 0.0005 else "above the day's VWAP: buyers in control" if S > vwap else
+              "below the day's VWAP: sellers in control")]
+    gates = []
+    if not active:
+        gates.append(sess)
+    if edge is not None and edge < 0.70:
+        gates.append(f"options cost more than the movement justifies (edge {edge:.2f})")
+    out_by = '14:55 (expiry day)' if ex == str(now.date()) else '15:15'
+    def plan(tag):
+        v = ditm[tag]
+        if not v:
+            return f"buy an in-the-money {tag} near 0.65 delta; stop -18%, target +30%; out by {out_by}"
+        return (f"buy {v[0]:,.0f} {tag} (delta {abs(v[1]):.2f}) at about Rs {v[2]:,.1f}; stop Rs {v[2] * 0.82:,.1f} (-18%), "
+                f"target Rs {v[2] * 1.30:,.1f} (+30%), then trail; out by {out_by}")
+    hold = ('' if gx is None else 'trend conditions (negative gamma): let it run to the target' if gx < 0 else
+            'pinned conditions (positive gamma): take +15-20% quickly')
+    vd = verdict(n, votes, gates, plan('CE'), plan('PE'), hold)
+    vd['option'] = {1: ditm['CE'] and dict(k=ditm['CE'][0], kind='CE', prem=ditm['CE'][2]),
+                    -1: ditm['PE'] and dict(k=ditm['PE'][0], kind='PE', prem=ditm['PE'][2])}
+    vd['expiry_today'] = ex == str(now.date())
+    nums = dict(spot=S, fut=F, basis=basis, obi=obi, gex=gx, flip=fl, atm_iv=atm_iv, rv=rv15, edge=edge, imp5=imp[5], act5=act[5], gap5=gap5, foi=foi,
+                vwap=vwap, score=vd['score'], action=vd['action'])
     cards = [
         card('A', 'Heavyweight impulse', '-' if gap5 is None else f"{imp[5]:+.1f} vs index {act[5]:+.1f} pts (5 min): gap {gap5:+.1f}",
              'up' if imp_dir > 0 else 'dn' if imp_dir < 0 else 'flat',
@@ -294,7 +358,7 @@ def index_snapshot(n):
              ['Expiry', f"{ex}" + (' - TODAY: flatten 0DTE by 14:55' if ex == str(now.date()) else
                                    ' (today\'s expiry is over: gamma and IV use the next one)' if rolled else '')]]
     return dict(name=spec['name'], px=S, chg=(S - pc) if pc else None, pct=((S / pc - 1) * 100) if pc else None, cards=cards,
-                read=text, dir=d, session=sess, active=active, extra=extra, nums=nums)
+                read=text, dir=d, session=sess, active=active, extra=extra, nums=nums, verdict=vd, _prem=prem)
 
 MCX_KEYS = {}
 
@@ -335,7 +399,24 @@ def mcx_snapshot(a):
     p30 = past(a, 'prem', 30)
     dprem = prem - p30 if prem is not None and p30 is not None else None
     rv15 = rv([x[4] for x in c[-16:]]) if len(c) >= 16 else None
-    nums = dict(px=px, vol_surge=surge, oi=oi, prem=prem, rv=rv15)
+    vw = sum(x[4] * x[5] for x in c) / sum(x[5] for x in c) if sum(x[5] for x in c) else None
+    p15 = c[-16][4] if len(c) > 16 else None
+    ov, ot = oi_vote(px, p15, oi, oi15, px * 0.0005)
+    mom = (px / p15 - 1) * 100 if p15 else None
+    votes = [('volume', imp_dir, 'a volume surge pushing price up' if imp_dir > 0 else 'a volume surge pushing price down' if imp_dir < 0 else None),
+             ('futures OI', ov, ot),
+             ('VWAP', 0 if not vw else 1 if px > vw * 1.0005 else -1 if px < vw * 0.9995 else 0,
+              None if not vw or abs(px / vw - 1) < 0.0005 else "above the day's VWAP: buyers in control" if px > vw else "below the day's VWAP: sellers in control"),
+             ('premium', 0 if dprem is None else 1 if dprem >= 0.05 else -1 if dprem <= -0.05 else 0,
+              None if dprem is None or abs(dprem) < 0.05 else 'Indian buyers paying up over the world price' if dprem > 0 else 'the Indian premium shrinking'),
+             ('momentum', 0 if mom is None else 1 if mom >= 0.15 else -1 if mom <= -0.15 else 0,
+              None if mom is None or abs(mom) < 0.15 else f"{'up' if mom > 0 else 'down'} {abs(mom):.2f}% in 15 minutes")]
+    open_now = 540 <= now_ist().hour * 60 + now_ist().minute < 1410 and now_ist().weekday() < 5
+    st_ = spec['stop']
+    vd = verdict(a, votes, [] if open_now else ['MCX is closed'],
+                 f"buy the {tsym} future near {px:,.0f}; stop {px * (1 - st_):,.0f} (-{st_:.2%}), target {px * (1 + 2 * st_):,.0f} (+{2 * st_:.2%}); out within an hour",
+                 f"sell the {tsym} future near {px:,.0f}; stop {px * (1 + st_):,.0f} (+{st_:.2%}), target {px * (1 - 2 * st_):,.0f} (-{2 * st_:.2%}); out within an hour")
+    nums = dict(px=px, vol_surge=surge, oi=oi, prem=prem, rv=rv15, vwap=vw, score=vd['score'], action=vd['action'])
     cards = [
         card('A', 'Volume impulse', '-' if surge is None else f"last 5 min volume {surge:.1f}x the day's average; price {dp5:+,.0f} in 5 min" if dp5 is not None else f"{surge:.1f}x",
              'up' if imp_dir > 0 else 'dn' if imp_dir < 0 else 'flat', '1.5x+ with a move = real money pushing it that way'),
@@ -349,7 +430,7 @@ def mcx_snapshot(a):
              ['Contract', tsym], ['Hours', 'MCX 9:00 - 23:30']]
     return dict(name=spec['name'], px=px, chg=px - pc if pc else None, pct=(px / pc - 1) * 100 if pc else None, cards=cards,
                 read='volume pushing ' + ('up' if imp_dir > 0 else 'down') if imp_dir else 'no volume push', dir=imp_dir,
-                session='MCX session' if 540 <= now_ist().hour * 60 + now_ist().minute < 1410 else 'MCX closed', active=None, extra=extra, nums=nums)
+                session='MCX session' if open_now else 'MCX closed', active=open_now, extra=extra, nums=nums, verdict=vd)
 
 def btc_snapshot():
     prem = get('https://fapi.binance.com/fapi/v1/premiumIndex?symbol=BTCUSDT', 12)
@@ -409,7 +490,23 @@ def btc_snapshot():
     imp_dir = 1 if taker is not None and taker >= 0.15 else -1 if taker is not None and taker <= -0.15 else 0
     bas_dir = 1 if obi is not None and obi >= 0.35 and (db is None or db >= 0) else -1 if obi is not None and obi <= -0.35 and (db is None or db <= 0) else 0
     text, d, nal = align(imp_dir, bas_dir, edge, gx)
-    nums = dict(px=mark, basis=basis, fund=fund, obi=obi, oi=oi, taker=taker, gex=gx, flip=fl, atm_iv=atm_iv, rv=rv15, edge=edge, align=d, n=nal)
+    tv = sum(float(k[5]) for k in kl)
+    vw = sum((float(k[2]) + float(k[3]) + float(k[4])) / 3 * float(k[5]) for k in kl) / tv if tv else None
+    ov, ot = oi_vote(closes[-1], closes[-16], oi, float(oih[-4]['sumOpenInterest']) if len(oih) >= 4 else None, closes[-1] * 0.0005)
+    votes = [('order flow', imp_dir, 'market buyers outweigh sellers (5 min)' if imp_dir > 0 else 'market sellers outweigh buyers (5 min)' if imp_dir < 0 else None),
+             ('order book', 0 if obi is None else 1 if obi >= 0.3 else -1 if obi <= -0.3 else 0,
+              None if obi is None or abs(obi) < 0.3 else 'bids stacked under price' if obi > 0 else 'offers stacked over price'),
+             ('basis', 0 if db is None else 1 if db >= 5 else -1 if db <= -5 else 0,
+              None if db is None or abs(db) < 5 else 'perpetual bid up over the index' if db > 0 else 'perpetual sold under the index'),
+             ('open interest', ov, ot),
+             ('VWAP', 0 if not vw else 1 if mark > vw * 1.0005 else -1 if mark < vw * 0.9995 else 0,
+              None if not vw or abs(mark / vw - 1) < 0.0005 else "above the last hour's VWAP" if mark > vw else "below the last hour's VWAP")]
+    vd = verdict('btc', votes, [],
+                 f"buy BTC near {mark:,.0f}; stop {mark * 0.996:,.0f} (-0.4%), target {mark * 1.008:,.0f} (+0.8%); out within an hour",
+                 f"sell BTC near {mark:,.0f}; stop {mark * 1.004:,.0f} (+0.4%), target {mark * 0.992:,.0f} (-0.8%); out within an hour",
+                 '' if gx is None else 'options dealers add to moves (negative gamma)' if gx < 0 else 'options dealers damp moves (positive gamma)')
+    nums = dict(px=mark, basis=basis, fund=fund, obi=obi, oi=oi, taker=taker, gex=gx, flip=fl, atm_iv=atm_iv, rv=rv15, edge=edge,
+                vwap=vw, score=vd['score'], action=vd['action'])
     cards = [
         card('A', 'Aggressive order flow', '-' if taker is None else f"taker buys - sells {taker:+.2f} of volume (5 min)",
              'up' if imp_dir > 0 else 'dn' if imp_dir < 0 else 'flat', 'real market orders (Binance taker volume): +0.15 = buyers lifting the offer'),
@@ -424,7 +521,7 @@ def btc_snapshot():
     ]
     extra = [['Open interest', buildup(dp1h, oi - oi1h) + f" (1 hour: {oi - oi1h:+,.0f} BTC)"], ['Funding', f"{fund:+.4f}% per 8 hours"]]
     return dict(name='BTC (Binance perpetual)', px=mark, chg=float(t24['priceChange']), pct=float(t24['priceChangePercent']), cards=cards,
-                read=text, dir=d, session='24 hours', active=None, extra=extra, nums=nums)
+                read=text, dir=d, session='24 hours', active=True, extra=extra, nums=nums, verdict=vd)
 
 def regime_snapshot():
     out = {}
@@ -444,6 +541,110 @@ def regime_snapshot():
                        ['WTI', out['wti']], ['COMEX gold', out['comex']]],
                 risk_off=risk, note='RISK-OFF: global stress - big moves likelier' if risk else 'no global stress')
 
+# ---------------- the signals' own record (paper) ----------------
+TRACK = dict(open={}, closed=[], cool={})
+NOTIFY = []
+INDEXES = ('nifty', 'sensex')
+
+def track_file():
+    return os.path.join(DATA_DIR, 'flow', 'signals.jsonl')
+
+def track_write(e):
+    os.makedirs(os.path.join(DATA_DIR, 'flow'), exist_ok=True)
+    with open(track_file(), 'a') as f:
+        f.write(json.dumps(e, separators=(',', ':')) + '\n')
+
+def track_load():
+    try:
+        with open(track_file()) as f:
+            for line in f:
+                try:
+                    e = json.loads(line)
+                except ValueError:
+                    continue
+                if e.get('ev') == 'open':
+                    TRACK['open'][e['asset']] = e
+                elif e.get('ev') == 'close':
+                    o = TRACK['open'].pop(e['asset'], None)
+                    if o:
+                        TRACK['closed'].append(dict(o, **{k: e.get(k) for k in ('out_at', 'why_out', 'ret', 'px_out')}))
+    except OSError:
+        pass
+    today = str(now_ist().date())
+    for a, o in list(TRACK['open'].items()):            # an index / MCX trade can't run into another day
+        if o.get('day') != today and a != 'btc':
+            TRACK['open'].pop(a)
+
+def tell(text, title, a):
+    for f in NOTIFY:
+        try:
+            f(text, title, a)
+        except Exception:
+            pass
+
+def locked(a):
+    """The day's guardrail: two losing Flow trades in a row today on this asset -> no more today."""
+    today = str(now_ist().date())
+    xs = [c for c in TRACK['closed'] if c['asset'] == a and c.get('day') == today]
+    return len(xs) >= 2 and all((c.get('ret') or 0) <= 0 for c in xs[-2:])
+
+def track(a, s):
+    vd = s.get('verdict')
+    if not vd:
+        return
+    now = now_ist()
+    m, t = now.hour * 60 + now.minute, time.time()
+    o = TRACK['open'].get(a)
+    if o:
+        if a in INDEXES:
+            cur = (s.get('_prem') or {}).get(o['opt'])
+            if cur is None:
+                return
+            ret = cur / o['entry'] - 1
+        else:
+            cur = s['px']
+            ret = o['side'] * (cur / o['entry'] - 1)
+        why = ('stop' if ret <= -STOP[a] else 'target' if ret >= (0.30 if a in INDEXES else 2 * STOP[a]) else
+               '60 minutes' if t - o['t'] >= 3600 else
+               'end of day' if a in INDEXES and (m >= 915 or (o.get('expiry_today') and m >= 895)) else
+               'MCX close' if a in ('crude', 'gold') and m >= 1405 else None)
+        if why:
+            c = dict(ev='close', asset=a, out_at=now.strftime('%Y-%m-%d %H:%M'), why_out=why, ret=round(ret * 100, 2), px_out=cur)
+            track_write(c)
+            TRACK['open'].pop(a)
+            TRACK['closed'].append(dict(o, **c))
+            TRACK['cool'][a] = t
+            tell(f"FLOW EXIT {s['name']}{' ' + o['opt'] if o.get('opt') else ''}: {why}, {ret * 100:+.1f}% "
+                 f"({'option' if a in INDEXES else 'price'} {o['entry']:,.1f} -> {cur:,.1f}). Paper, the Flow signals' own record.",
+                 f"{s['name']} FLOW EXIT ({why}) {ret * 100:+.1f}%", a)
+        return
+    if vd['action'] == 'WAIT' or t - TRACK['cool'].get(a, 0) < 900:
+        return
+    side = 1 if vd['tone'] == 'up' else -1
+    o = dict(ev='open', asset=a, day=str(now.date()), t=t, at=now.strftime('%Y-%m-%d %H:%M'), side=side, action=vd['action'],
+             px=s['px'], why=[w['t'] for w in vd['why'] if w['v'] == side], plan=vd['plan'])
+    if a in INDEXES:
+        op = (vd.get('option') or {}).get(side)
+        if not op:
+            return
+        key = f"{op['k']:g} {op['kind']}"
+        o.update(opt=key, entry=(s.get('_prem') or {}).get(key) or op['prem'], expiry_today=vd.get('expiry_today'))
+    else:
+        o['entry'] = s['px']
+    track_write(o)
+    TRACK['open'][a] = o
+    tell(f"FLOW {vd['action']} {s['name']}: {vd['plan']}. Why: {', '.join(o['why'])}. "
+         f"{vd.get('hold') + '. ' if vd.get('hold') else ''}Paper: the Flow signals are new and untested - watch their record first.",
+         f"{s['name']} FLOW {vd['action']}{' ' + o['opt'] if o.get('opt') else ''}", a)
+
+def track_stats(a=None):
+    cs = [c for c in TRACK['closed'] if a is None or c['asset'] == a]
+    if not cs:
+        return dict(n=0)
+    return dict(n=len(cs), won=sum((c.get('ret') or 0) > 0 for c in cs), avg=round(sum(c.get('ret') or 0 for c in cs) / len(cs), 2),
+                since=min(c['at'] for c in cs)[:10],
+                last=[[c['at'][5:], c['action'] + (' ' + c['opt'] if c.get('opt') else ''), c.get('why_out'), c.get('ret')] for c in cs[-6:]][::-1])
+
 def refresh():
     jobs = [('nifty', lambda: index_snapshot('nifty')), ('sensex', lambda: index_snapshot('sensex')), ('crude', lambda: mcx_snapshot('crude')),
             ('gold', lambda: mcx_snapshot('gold')), ('btc', btc_snapshot), ('regime', regime_snapshot)]
@@ -451,6 +652,14 @@ def refresh():
         try:
             s = f()
             s['at'] = now_ist().strftime('%H:%M:%S')
+            vd = s.get('verdict')
+            if vd and vd['action'] != 'WAIT' and locked(a) and a not in TRACK['open']:
+                vd.update(action='WAIT', tone='flat', plan='', headline=vd['headline'] + ' - but 2 losing Flow trades in a row today: done for the day')
+            if vd:
+                track(a, s)
+                o = TRACK['open'].get(a)
+                s['track'] = dict(stats=track_stats(a), all=track_stats(),
+                                  open=o and dict(at=o['at'][11:], action=o['action'], opt=o.get('opt'), entry=o['entry'], plan=o.get('plan')))
             with LOCK:
                 STATE[a] = s
             if 'nums' in s:
@@ -469,12 +678,16 @@ def record():
     with open(os.path.join(DATA_DIR, 'flow', f"{now.date()}.jsonl"), 'a') as f:
         f.write(json.dumps(row, separators=(',', ':')) + '\n')
 
-def start(data_dir):
-    """The background loop: everything every 15 seconds, one recorded row a minute."""
+def start(data_dir, notify=None):
+    """The background loop: everything every 15 seconds, one recorded row a minute; notify(text, title, asset) for each
+    Flow trade opened or closed."""
     global DATA_DIR
     if THREAD:
         return
     DATA_DIR = data_dir
+    if notify:
+        NOTIFY.append(notify)
+    track_load()
     def run():
         last = None
         while True:
@@ -492,7 +705,7 @@ def start(data_dir):
 
 def snapshot():
     with LOCK:
-        return {a: {k: v for k, v in s.items() if k != 'nums'} for a, s in STATE.items()}
+        return {a: {k: v for k, v in s.items() if k != 'nums' and not k.startswith('_')} for a, s in STATE.items()}
 
 def page():
     """The Flow page, read from flow.html next to this file (a change shows without a restart)."""

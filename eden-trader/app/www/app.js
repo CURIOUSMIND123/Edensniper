@@ -237,6 +237,7 @@ function settingsView() {
   optAlerts();
   btcAlerts();
   coreAlerts();
+  flowAlerts();
 }
 
 // the option alerts switch is kept on the server, so the notification service (and every phone) follows it
@@ -266,6 +267,21 @@ async function coreAlerts(change) {
     b.classList.toggle('primary', coreOn);
   } catch (e) {
     b.textContent = 'Core calls only: ' + (e.message || 'cannot reach the server');
+  }
+}
+
+// the Flow alerts switch (the Flow screen's trade signals), kept on the server like the others
+let flowOn = null;
+async function flowAlerts(change) {
+  const b = $('s-flow');
+  if (!ready()) { b.textContent = 'Flow alerts: set the server and key first'; return; }
+  try {
+    const d = await getJSON('/api/settings' + (change == null ? '' : '?flow_alerts=' + (change ? 1 : 0)));
+    flowOn = !!d.flow_alerts;
+    b.textContent = flowOn ? 'Flow alerts: ON (tap to turn off)' : 'Flow alerts: OFF (tap to turn on)';
+    b.classList.toggle('primary', flowOn);
+  } catch (e) {
+    b.textContent = 'Flow alerts: ' + (e.message || 'cannot reach the server');
   }
 }
 
@@ -350,6 +366,7 @@ async function main() {
   $('s-opt').onclick = () => { if (optOn !== null) optAlerts(!optOn); };
   $('s-btc').onclick = () => { if (btcOn !== null) btcAlerts(!btcOn); };
   $('s-core').onclick = () => { if (coreOn !== null) coreAlerts(!coreOn); };
+  $('s-flow').onclick = () => { if (flowOn !== null) flowAlerts(!flowOn); };
   $('s-save').onclick = async () => {
     cfg.server = ($('s-server').value || DEFAULT_SERVER).trim().replace(/\/+$/, '');
     if (!/^https?:\/\//.test(cfg.server)) cfg.server = 'https://' + cfg.server;

@@ -30,16 +30,38 @@ details{margin:8px 10px;border:1px solid #e0e3eb;border-radius:8px;padding:6px 1
 summary{font-weight:700;cursor:pointer}
 details li{margin:4px 0}
 #foot{padding:8px 10px 18px;color:#787b86;font-size:11px}
+#verdict{margin:8px 10px 4px;border-radius:10px;padding:12px 14px;background:#f0f3fa;color:#131722}
+#verdict.up{background:#089981;color:#fff}#verdict.dn{background:#f23645;color:#fff}
+#verdict .act{font-size:28px;font-weight:800;letter-spacing:-.01em;line-height:1.1}
+#verdict .hl{margin-top:4px;font-size:14px;font-weight:600}
+#verdict .pl{margin-top:8px;font-size:14px;background:rgba(255,255,255,.18);border-radius:6px;padding:6px 8px}
+#why{margin:6px 10px;padding:0;list-style:none}
+#why li{padding:4px 0;font-size:14px;border-bottom:1px solid #f0f3fa}
+#why .u{color:#089981;font-weight:700}#why .d{color:#f23645;font-weight:700}
+#gates{margin:4px 10px;color:#787b86;font-size:13px}
+#openTrade{margin:6px 10px;padding:8px 10px;border:1px dashed #2962ff;border-radius:8px;font-size:13px}
+#record{margin:8px 10px;padding:8px 10px;border-radius:8px;background:#f8f9fb;font-size:13px}
+#record table{width:100%;margin:6px 0 0}#record td{font-size:12px;padding:3px 2px}#record td:first-child{width:auto}
+#risk{margin:0 10px;font-size:12px}
+#details{margin:8px 10px}#details summary{font-weight:700}
 #err{color:#f23645;padding:0 10px}
 </style></head><body>
 <div id="bar"><button data-a="nifty">NIFTY</button><button data-a="sensex">SENSEX</button><button data-a="crude">CRUDE</button>
 <button data-a="gold">GOLD</button><button data-a="btc">BTC</button><span id="at"></span></div>
-<div id="regime">loading...</div>
 <div id="head"></div>
-<div id="read"></div>
+<div id="verdict"><div class="act">...</div></div>
+<div id="risk"></div>
+<ul id="why"></ul>
+<div id="gates"></div>
+<div id="openTrade" hidden></div>
+<div id="record"></div>
 <div id="err"></div>
+<details id="details"><summary>Details (the numbers behind it)</summary>
+<div id="regime">loading...</div>
+<div id="read"></div>
 <div id="cards"></div>
 <table id="extra"></table>
+</details>
 <details><summary>Guardrails for buying options</summary><ul>
 <li><b>Strike:</b> buy in-the-money options near 0.60-0.72 delta (shown above for Nifty / Sensex), not cheap far-OTM ones that lose their time value in any pause.</li>
 <li><b>Size:</b> at most 25-30% of the account in one trade; a stop near -18% of the premium; fix the rupee loss you accept first, then the quantity.</li>
@@ -47,7 +69,7 @@ details li{margin:4px 0}
 <li><b>Windows:</b> 9:25-11:15 and 13:45-14:50; stand aside in the 11:15-13:45 chop; on expiry day close 0DTE options by 14:55.</li>
 <li><b>Events</b> (RBI, Fed, big results): about 75% in the main in-the-money leg and 25% in a cheap opposite option as a hedge.</li>
 </ul></details>
-<div id="foot">Information, not calls. These measures have no free history to test them: the server records them every minute from 8 December 2026, to test them later. GEX assumes dealers are long the calls and short the puts; implied volatility is worked out from the option prices; Nifty / Sensex weights of the 10 heavyweights are approximate.</div>
+<div id="foot">How it decides: five signals each vote up, down or nothing (Nifty / Sensex: heavyweights ahead of the index, the futures basis, the futures order book, futures OI build-up, price against VWAP); 3 or more net the same way = a trade, inside the windows and with options not too dear. New and untested: its own record above (every signal followed to its stop, target or an hour, on paper) shows whether it works - watch it before trading it. The server also records every reading each minute from 8 December 2026. GEX assumes dealers are long the calls and short the puts; implied volatility is worked out from the option prices; Nifty / Sensex weights of the 10 heavyweights are approximate.</div>
 <script>
 const $ = (id) => document.getElementById(id);
 const PV = '%PAGEVER%';
@@ -67,8 +89,27 @@ function render() {
       (R.risk_off ? `<span class="risk">${esc(R.note)}</span>` : `<span class="calm">${esc(R.note)}</span>`);
   }
   const A = D[asset];
+  if (R) $('risk').innerHTML = R.risk_off ? `<span class="risk">${esc(R.note)}</span>` : '';
   if (!A || !A.cards) { $('head').innerHTML = ''; $('cards').innerHTML = ''; $('extra').innerHTML = ''; $('read').textContent = 'no data yet'; $('err').textContent = A && A.error ? A.error : ''; return; }
+  const V = A.verdict || {action: 'WAIT', tone: 'flat', headline: '', why: [], gates: []};
+  const vb = $('verdict');
+  vb.className = V.tone === 'up' ? 'up' : V.tone === 'dn' ? 'dn' : '';
+  vb.innerHTML = `<div class="act">${esc(V.action)}</div><div class="hl">${esc(V.headline)}</div>` +
+    (V.plan ? `<div class="pl"><b>Plan:</b> ${esc(V.plan)}${V.hold ? '<br>' + esc(V.hold) : ''}</div>` : '');
+  $('why').innerHTML = (V.why || []).map((w) => `<li><span class="${w.v > 0 ? 'u' : 'd'}">${w.v > 0 ? '&#9650;' : '&#9660;'}</span> ${esc(w.t)}</li>`).join('') ||
+    '<li class="mut">no signal is pointing either way right now</li>';
+  $('gates').textContent = V.action === 'WAIT' && V.gates && V.gates.length ? 'Not now: ' + V.gates.join('; ') : '';
+  const T = A.track || {};
+  const ot = $('openTrade');
+  ot.hidden = !T.open;
+  if (T.open) ot.innerHTML = `<b>Flow trade open since ${esc(T.open.at)}:</b> ${esc(T.open.action)} ${esc(T.open.opt || '')} from ${fmt(T.open.entry)}<br><span class="mut">${esc(T.open.plan || '')}</span>`;
+  const st = T.stats || {n: 0}, al = T.all || {n: 0};
+  $('record').innerHTML = st.n ? `<b>This signal's own record (paper):</b> ${st.n} trade${st.n > 1 ? 's' : ''} since ${esc(st.since)}, ${st.won} won, ` +
+      `average ${st.avg >= 0 ? '+' : ''}${st.avg}% a trade` + (al.n > st.n ? ` &middot; all assets: ${al.n} trades, ${al.won} won, average ${al.avg >= 0 ? '+' : ''}${al.avg}%` : '') +
+      '<table>' + st.last.map((r) => `<tr><td>${esc(r[0])}</td><td>${esc(r[1])}</td><td>${esc(r[2])}</td><td class="${r[3] > 0 ? 'up' : 'dn'}">${r[3] > 0 ? '+' : ''}${r[3]}%</td></tr>`).join('') + '</table>'
+    : `<b>This signal's own record:</b> no trades yet - every signal is followed on paper to its stop, target or an hour, and scored here. Watch it before trading it.`;
   $('err').textContent = A.error ? 'last update failed: ' + A.error : '';
+  if (V.action === 'WAIT' && A.active === false && !V.gates.length) $('gates').textContent = 'Not now: ' + (A.session || '');
   $('at').textContent = 'updated ' + (A.at || '');
   $('head').innerHTML = `<span class="nm">${esc(A.name)}</span><span class="px">${fmt(A.px)}</span>` +
     (A.chg == null ? '' : `<span class="${A.chg >= 0 ? 'up' : 'dn'}">${A.chg >= 0 ? '+' : ''}${fmt(A.chg)} (${A.pct >= 0 ? '+' : ''}${fmt(A.pct)}%)</span>`);
