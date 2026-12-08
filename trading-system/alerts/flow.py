@@ -1,0 +1,501 @@
+"""Flow: institutional measures for Nifty, Sensex, MCX crude and gold, and Bitcoin, on the app's Flow screen (asked on 8
+December 2026). Information, not calls: none of these has a free history to test it, so every minute is recorded to
+DATA_DIR/flow/<day>.jsonl for testing later. Free public data only:
+
+  Nifty / Sensex   Groww's option chain and near futures (price, OI, total buy / sell quantity), Upstox 1-minute candles
+                   of the index and its 10 heaviest stocks
+  crude / gold     Upstox 1-minute candles of the near MCX futures (price, volume, OI); Yahoo: WTI, COMEX gold, USD/INR
+  Bitcoin          Binance spot and perpetual (price, funding, open interest, order book, taker buys), Deribit options
+  regime           India VIX (Upstox), S&P 500 futures, Brent, USD/INR (Yahoo)
+
+The four measures (A-D), per asset where the data exists:
+  A  IMPULSE   Nifty / Sensex: the 10 heaviest stocks' move in index points (approximate weights) against the index's own
+               move over 1 and 5 minutes - heavyweights ahead = pressure the index hasn't shown yet. Crude / gold: the
+               last 5 minutes' futures volume against the day's average. Bitcoin: real aggressive buying minus selling
+               (taker volume) over 5 minutes.
+  B  GAMMA     net dealer gamma exposure (GEX, Rs / $ per 1% move) from each option's open interest and its gamma
+               (implied volatility worked out from the option's price, Black-Scholes), the usual convention that dealers
+               are long the calls and short the puts (an assumption); the zero-gamma flip = the price where it changes
+               sign. Above 0: dealers damp moves (pinning); below 0: they add to them (trend).
+  C  BASIS     futures minus spot and its 15-minute change, and the futures' order book (buy - sell) / (buy + sell);
+               crude / gold: the MCX price's premium over the international price x USD/INR; Bitcoin: perpetual minus
+               index, funding, order book (20 levels).
+  D  EDGE      realised volatility of the last 15 minutes against the at-the-money implied volatility (> 0.85: moving
+               more than the options price in; < 0.70: premiums dear).
+Plus the futures' OI build-up (price and OI together), the session windows 9:25-11:15 / 13:45-14:50, expiry-day
+flattening by 14:55, and the in-the-money strikes near 0.65 delta.
+"""
+import collections, datetime as dt, gzip, json, math, os, threading, time, urllib.parse, urllib.request
+
+IST = dt.timezone(dt.timedelta(hours=5, minutes=30))
+R = 0.065                                  # the rupee interest rate for the option prices
+UA = {'Accept': 'application/json', 'User-Agent': 'Mozilla/5.0'}
+STOCKS = [  # name, Upstox key, approximate weight % in Nifty, in Sensex
+    ('HDFC Bank', 'NSE_EQ|INE040A01034', 13.0, 15.0), ('ICICI Bank', 'NSE_EQ|INE090A01021', 9.0, 10.4),
+    ('Reliance', 'NSE_EQ|INE002A01018', 8.5, 10.0), ('Infosys', 'NSE_EQ|INE009A01021', 4.8, 5.6),
+    ('Bharti Airtel', 'NSE_EQ|INE397D01024', 4.6, 5.3), ('L&T', 'NSE_EQ|INE018A01030', 3.9, 4.5),
+    ('ITC', 'NSE_EQ|INE154A01025', 3.4, 4.0), ('TCS', 'NSE_EQ|INE467B01029', 2.9, 3.4),
+    ('Axis Bank', 'NSE_EQ|INE238A01034', 3.0, 3.5), ('SBI', 'NSE_EQ|INE062A01020', 3.0, 3.5)]
+INDEX = {'nifty': dict(name='NIFTY', groww='nifty', key='NSE_INDEX|Nifty 50', lot=65, wcol=2, imp=6, bas=5),
+         'sensex': dict(name='SENSEX', groww='sp-bse-sensex', key='BSE_INDEX|SENSEX', lot=20, wcol=3, imp=20, bas=15)}
+MCX = {'crude': dict(name='CRUDE OIL (MCX)', sym='CRUDEOIL', intl='CL=F', conv=lambda p, inr: p * inr),
+       'gold': dict(name='GOLD (MCX)', sym='GOLD', intl='GC=F', conv=lambda p, inr: p * inr / 31.1035 * 10)}
+YAHOO = {'vix': None, 'es': 'ES=F', 'brent': 'BZ=F', 'inr': 'INR=X', 'wti': 'CL=F', 'comex': 'GC=F'}
+STATE = {}                                 # asset -> its latest snapshot
+HIST = collections.defaultdict(lambda: collections.deque(maxlen=400))   # asset -> [(time, {numbers})]
+CACHE = {}                                 # url -> (time, data)
+LOCK = threading.Lock()
+THREAD = []
+DATA_DIR = '.'
+
+def now_ist():
+    return dt.datetime.now(IST)
+
+def get(url, fresh=55, timeout=10, raw=False):
+    c = CACHE.get(url)
+    if c and time.time() - c[0] < fresh:
+        return c[1]
+    req = urllib.request.Request(url, headers=UA)
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        body = r.read()
+    d = body if raw else json.loads(body)
+    CACHE[url] = (time.time(), d)
+    return d
+
+def upstox_today(key, fresh=55):
+    """Today's 1-minute candles [(minute, o, h, l, c, volume, oi)], oldest first."""
+    d = get(f"https://api.upstox.com/v3/historical-candle/intraday/{urllib.parse.quote(key, safe='')}/minutes/1", fresh)
+    out = []
+    for r in d['data']['candles']:
+        out.append((int(r[0][11:13]) * 60 + int(r[0][14:16]),) + tuple(r[1:7]) + ((0,) if len(r) < 7 else ()))
+    return sorted(out)
+
+def upstox_prev_close(key):
+    t = now_ist().date()
+    d = get(f"https://api.upstox.com/v3/historical-candle/{urllib.parse.quote(key, safe='')}/days/1/{t - dt.timedelta(days=1)}/{t - dt.timedelta(days=12)}", 3600)
+    rows = sorted(d['data']['candles'])
+    return rows[-1][4] if rows else None
+
+def yahoo(sym):
+    d = get(f"https://query1.finance.yahoo.com/v8/finance/chart/{urllib.parse.quote(sym)}?interval=1m&range=1d", 55)
+    m = d['chart']['result'][0]['meta']
+    px, pc = m.get('regularMarketPrice'), m.get('chartPreviousClose') or m.get('previousClose')
+    return px, ((px / pc - 1) * 100 if px and pc else None)
+
+# ---------------- Black-Scholes ----------------
+def ncdf(x):
+    return 0.5 * (1 + math.erf(x / math.sqrt(2)))
+
+def npdf(x):
+    return math.exp(-x * x / 2) / math.sqrt(2 * math.pi)
+
+def bs(S, K, T, v, call, r=R):
+    sq = v * math.sqrt(T)
+    d1 = (math.log(S / K) + (r + v * v / 2) * T) / sq
+    d2 = d1 - sq
+    if call:
+        return S * ncdf(d1) - K * math.exp(-r * T) * ncdf(d2), d1
+    return K * math.exp(-r * T) * ncdf(-d2) - S * ncdf(-d1), d1
+
+def implied(price, S, K, T, call, r=R):
+    if not price or price <= 0 or T <= 0:
+        return None
+    intrinsic = max(0.0, (S - K * math.exp(-r * T)) if call else (K * math.exp(-r * T) - S))
+    if price <= intrinsic + 0.05:
+        return None
+    lo, hi = 0.01, 4.0
+    for _ in range(50):
+        mid = (lo + hi) / 2
+        if bs(S, K, T, mid, call, r)[0] > price:
+            hi = mid
+        else:
+            lo = mid
+    return (lo + hi) / 2 if 0.011 < lo < 3.9 else None
+
+def gamma(S, K, T, v, r=R):
+    d1 = (math.log(S / K) + (r + v * v / 2) * T) / (v * math.sqrt(T))
+    return npdf(d1) / (S * v * math.sqrt(T))
+
+def delta(S, K, T, v, call, r=R):
+    d1 = (math.log(S / K) + (r + v * v / 2) * T) / (v * math.sqrt(T))
+    return ncdf(d1) if call else ncdf(d1) - 1
+
+def gex_at(opts, S, T, mult, r=R):
+    """Net dealer gamma (dealers long calls, short puts) in money per 1% move at price S."""
+    g = 0.0
+    for K, call, v, oi in opts:
+        g += (1 if call else -1) * gamma(S, K, T, v, r) * oi * mult * S * S * 0.01
+    return g
+
+def flip_of(opts, S, T, mult, r=R):
+    """The price nearest S (within 4%) where net gamma changes sign, or None."""
+    grid = [S * (1 + k * 0.001) for k in range(-40, 41)]
+    vals = [gex_at(opts, x, T, mult, r) for x in grid]
+    best = None
+    for a, b, va, vb in zip(grid, grid[1:], vals, vals[1:]):
+        if va == 0 or (va > 0) != (vb > 0):
+            x = a + (b - a) * (abs(va) / (abs(va) + abs(vb))) if va != vb else a
+            if best is None or abs(x - S) < abs(best - S):
+                best = x
+    return best
+
+def rv(closes):
+    """Annualised realised volatility of 1-minute closes (Indian session minutes)."""
+    r = [math.log(b / a) for a, b in zip(closes, closes[1:]) if a > 0 and b > 0]
+    if len(r) < 5:
+        return None
+    m = sum(r) / len(r)
+    return math.sqrt(sum((x - m) ** 2 for x in r) / (len(r) - 1)) * math.sqrt(252 * 375)
+
+def past(asset, field, mins):
+    """The value of `field` about `mins` minutes ago in the asset's history."""
+    t0 = time.time() - mins * 60
+    best = None
+    for t, v in HIST[asset]:
+        if t <= t0 and v.get(field) is not None:
+            best = v[field]
+    return best
+
+def card(key, title, value, tone, meaning):
+    return dict(k=key, title=title, value=value, tone=tone, meaning=meaning)
+
+def session_state(expiry_today):
+    now = now_ist()
+    m = now.hour * 60 + now.minute
+    if now.weekday() >= 5 or m < 555 or m >= 930:
+        return 'market closed', False
+    if expiry_today and m >= 895:
+        return 'EXPIRY DAY: flatten 0DTE options now (14:55 rule)', False
+    if 565 <= m < 675:
+        return 'active window 9:25 - 11:15 (opening rebalancing)', True
+    if 825 <= m < 890:
+        return 'active window 13:45 - 14:50 (afternoon hedging)', True
+    if 675 <= m < 825:
+        return 'mid-day chop 11:15 - 13:45: the rules stand aside', False
+    return 'outside the active windows', False
+
+def buildup(dp, doi):
+    if dp is None or doi is None:
+        return '-'
+    return ('long build-up (price up, OI up)' if dp > 0 and doi > 0 else 'short covering (price up, OI down)' if dp > 0 else
+            'short build-up (price down, OI up)' if doi > 0 else 'long unwinding (price down, OI down)')
+
+def align(imp_dir, bas_dir, edge, gex):
+    """Direction when A and C agree; how many of the four line up."""
+    d = imp_dir if imp_dir and imp_dir == bas_dir else 0
+    n = (imp_dir != 0) + (bas_dir != 0 and bas_dir == imp_dir) + (edge is not None and edge >= 0.85) + (gex is not None and gex < 0)
+    if not d:
+        return 'no alignment: impulse and basis do not agree', 0, n
+    return f"{'BUY' if d > 0 else 'SELL'} bias, {n} of 4 line up", d, n
+
+# ---------------- each asset ----------------
+def index_snapshot(n):
+    spec = INDEX[n]
+    url = f"https://groww.in/v1/api/option_chain_service/v1/option_chain/derivatives/{spec['groww']}"
+    g = get(url, 12)
+    lp = g.get('livePrice') or {}
+    S = float(lp.get('value') or 0)
+    pc = float(lp.get('close') or 0)
+    oc = g['optionChain']
+    ed = oc.get('expiryDetailsDto') or {}
+    ex = ed.get('currentExpiry')
+    now = now_ist()
+    rolled = False
+    if ex == str(now.date()) and now.hour * 60 + now.minute >= 900 and len(ed.get('expiryDates') or []) > 1:
+        oc = get(url + '?expiry=' + ed['expiryDates'][1], 12)['optionChain']    # from 15:00 on expiry day: the next expiry
+        ex, rolled = ed['expiryDates'][1], True
+    T = max((dt.datetime.fromisoformat(ex + 'T15:30:00+05:30') - now).total_seconds(), 1800) / (365 * 86400) if ex else None
+    lot = (oc.get('expiryDetailsDto') or {}).get('expiryLotSize') or spec['lot']
+    rows = sorted((r['callOption']['strikePrice'] / 100, r.get('callOption') or {}, r.get('putOption') or {}) for r in oc['optionChains'] if r.get('callOption'))
+    atm = min(rows, key=lambda r: abs(r[0] - S))[0] if rows else None
+    near = [r for r in rows if atm and abs(r[0] - atm) <= 12 * (rows[1][0] - rows[0][0] if len(rows) > 1 else 50)]
+    opts, ivs, ditm = [], {}, {'CE': None, 'PE': None}
+    for K, ce, pe in near:
+        for o, call in ((ce, True), (pe, False)):
+            if not o or not T:
+                continue
+            v = implied(float(o.get('ltp') or 0), S, K, T, call)
+            if v:
+                opts.append((K, call, v, float(o.get('openInterest') or 0)))
+                ivs[(K, call)] = v
+                dl = delta(S, K, T, v, call)
+                tag = 'CE' if call else 'PE'
+                if abs(abs(dl) - 0.65) < 0.08 and (ditm[tag] is None or abs(abs(dl) - 0.65) < abs(abs(ditm[tag][1]) - 0.65)):
+                    ditm[tag] = (K, dl, float(o.get('ltp') or 0))
+    gx = gex_at(opts, S, T, lot) / 1e7 if opts and T else None          # Rs crore per 1%
+    fl = flip_of(opts, S, T, lot) if opts and T else None
+    atm_iv = [ivs.get((atm, True)), ivs.get((atm, False))]
+    atm_iv = sum(x for x in atm_iv if x) / len([x for x in atm_iv if x]) if any(atm_iv) else None
+    # futures
+    fut = (g.get('futures') or [{}])[0].get('livePrice') or {}
+    F = float(fut.get('ltp') or 0) or None
+    basis = F - S if F and S else None
+    bq, sq = float(fut.get('totalBuyQty') or 0), float(fut.get('totalSellQty') or 0)
+    obi = (bq - sq) / (bq + sq) if bq + sq else None
+    foi, fpoi = fut.get('openInterest'), fut.get('prevOpenInterest')
+    # the index and its heavyweights, 1-minute candles
+    ix = upstox_today(spec['key'])
+    closes = [x[4] for x in ix]
+    rv15 = rv(closes[-16:]) if len(closes) >= 16 else None
+    edge = rv15 / atm_iv if rv15 and atm_iv else None
+    imp = {1: 0.0, 5: 0.0}
+    movers, have = [], 0
+    for nm, key, wn, ws in STOCKS:
+        try:
+            c = upstox_today(key)
+        except Exception:
+            continue
+        if len(c) < 7:
+            continue
+        have += 1
+        w = (wn if n == 'nifty' else ws) / 100
+        for k in (1, 5):
+            imp[k] += w * (c[-1][4] / c[-1 - k][4] - 1) * (closes[-1] if closes else S)
+        movers.append((nm, (c[-1][4] / c[-6][4] - 1) * 100))
+    act = {k: (closes[-1] - closes[-1 - k]) if len(closes) > k else None for k in (1, 5)}
+    gap5 = imp[5] - act[5] if have >= 8 and act[5] is not None else None
+    imp_dir = 0 if gap5 is None else 1 if gap5 >= spec['imp'] else -1 if gap5 <= -spec['imp'] else 0
+    b15 = past(n, 'basis', 15)
+    db = basis - b15 if basis is not None and b15 is not None else None
+    bas_dir = (1 if db is not None and db >= spec['bas'] and obi is not None and obi >= 0.35 else
+               -1 if db is not None and db <= -spec['bas'] and obi is not None and obi <= -0.35 else 0)
+    text, d, nal = align(imp_dir, bas_dir, edge, gx)
+    sess, active = session_state(ex == str(now.date()))
+    fair = None
+    try:                                         # the fair basis to the futures' own expiry ("29 Dec '26 ")
+        fx = dt.datetime.strptime(((g.get('futures') or [{}])[0].get('expiry') or '').strip(), "%d %b '%y").date()
+        fair = S * R * max((fx - now.date()).days, 0) / 365 if S else None
+    except ValueError:
+        pass
+    nums = dict(spot=S, fut=F, basis=basis, obi=obi, gex=gx, flip=fl, atm_iv=atm_iv, rv=rv15, edge=edge, imp5=imp[5], act5=act[5], gap5=gap5, foi=foi, align=d, n=nal)
+    cards = [
+        card('A', 'Heavyweight impulse', '-' if gap5 is None else f"{imp[5]:+.1f} vs index {act[5]:+.1f} pts (5 min): gap {gap5:+.1f}",
+             'up' if imp_dir > 0 else 'dn' if imp_dir < 0 else 'flat',
+             f"top-10 stocks' weighted move against the index; a gap of {spec['imp']}+ points = pressure the index hasn't shown yet"
+             + (f" ({have}/10 stocks)" if have < 10 else '') + ('; 5-min movers: ' + ', '.join(f"{a} {b:+.2f}%" for a, b in sorted(movers, key=lambda x: -abs(x[1]))[:4]) if movers else '')),
+        card('B', 'Dealer gamma (GEX)', '-' if gx is None else f"{gx:+,.0f} Rs cr per 1%" + (f"; flip {fl:,.0f}" if fl else '; no flip within 4%'),
+             'dn' if gx is not None and gx < 0 else 'up' if gx is not None else 'flat',
+             ('NEGATIVE: dealers add to moves - trends run, option buyers can chase' if gx is not None and gx < 0 else
+              'POSITIVE: dealers damp moves - pinning between walls, take quick scalps only') + ' (assumes dealers long calls, short puts)'),
+        card('C', 'Basis + order book', '-' if basis is None else f"futures {F:,.1f}: basis {basis:+.1f}" + (f" ({db:+.1f} in 15 min)" if db is not None else '') +
+             (f"; order book {obi:+.2f}" if obi is not None else ''),
+             'up' if bas_dir > 0 else 'dn' if bas_dir < 0 else 'flat',
+             (f"basis widening {spec['bas']}+ points with buy queue > +0.35 = futures being bought ahead of spot" +
+              (f"; fair basis now about {fair:+.0f}" if fair else '') +
+              ('; Sensex futures trade thinly, so their price (and this basis) can be stale' if n == 'sensex' else ''))),
+        card('D', 'Edge (realised / implied)', '-' if edge is None else f"{edge:.2f} (moving {rv15 * 100:.1f}% vs IV {atm_iv * 100:.1f}% a year)",
+             'up' if edge is not None and edge >= 0.85 else 'dn' if edge is not None and edge < 0.70 else 'flat',
+             'above 0.85: price moving more than the options charge for - buying has an edge; under 0.70: premiums dear, stay out'),
+    ]
+    fchg = fut.get('dayChange')                  # the futures' own change today (steadier than the index's late prints)
+    extra = [['Futures OI', buildup(float(fchg) if fchg is not None else (S - pc if pc else None), (foi - fpoi) if foi is not None and fpoi is not None else None) +
+              (f" ({foi - fpoi:+,} contracts today)" if foi is not None and fpoi is not None else '')],
+             ['ITM 0.65-delta strikes', ', '.join(f"{v[0]:,.0f} {k} (delta {abs(v[1]):.2f}, Rs {v[2]:,.1f})" for k, v in ditm.items() if v) or '-'],
+             ['Expiry', f"{ex}" + (' - TODAY: flatten 0DTE by 14:55' if ex == str(now.date()) else
+                                   ' (today\'s expiry is over: gamma and IV use the next one)' if rolled else '')]]
+    return dict(name=spec['name'], px=S, chg=(S - pc) if pc else None, pct=((S / pc - 1) * 100) if pc else None, cards=cards,
+                read=text, dir=d, session=sess, active=active, extra=extra, nums=nums)
+
+MCX_KEYS = {}
+
+def mcx_key(sym):
+    day = str(now_ist().date())
+    if MCX_KEYS.get('day') != day:
+        raw = get('https://assets.upstox.com/market-quote/instruments/exchange/MCX.json.gz', 3600 * 6, 30, raw=True)
+        rows = json.loads(gzip.decompress(raw))
+        t = time.time() * 1000
+        for s in ('CRUDEOIL', 'GOLD'):
+            fut = [x for x in rows if x.get('instrument_type') == 'FUT' and (x.get('trading_symbol') or '').startswith(s + ' FUT ')
+                   and (x.get('expiry') or 0) > t + 2 * 86400 * 1000]
+            if fut:
+                f = min(fut, key=lambda x: x['expiry'])
+                MCX_KEYS[s] = (f['instrument_key'], f['trading_symbol'])
+        MCX_KEYS['day'] = day
+    return MCX_KEYS.get(sym)
+
+def mcx_snapshot(a):
+    spec = MCX[a]
+    key, tsym = mcx_key(spec['sym'])
+    c = upstox_today(key)
+    if not c:
+        raise ValueError('no candles today')
+    pc = upstox_prev_close(key)
+    px = c[-1][4]
+    vol5 = sum(x[5] for x in c[-5:])
+    vavg = sum(x[5] for x in c) / len(c) * 5
+    surge = vol5 / vavg if vavg else None
+    dp5 = px - c[-6][4] if len(c) > 6 else None
+    imp_dir = (1 if surge and surge >= 1.5 and dp5 and dp5 > 0 else -1 if surge and surge >= 1.5 and dp5 and dp5 < 0 else 0)
+    oi, oi0 = c[-1][6], c[0][6]
+    oi15 = c[-16][6] if len(c) > 16 else None
+    intl, _ = yahoo(spec['intl'])
+    inr, _ = yahoo('INR=X')
+    par = spec['conv'](intl, inr) if intl and inr else None
+    prem = (px / par - 1) * 100 if par else None
+    p30 = past(a, 'prem', 30)
+    dprem = prem - p30 if prem is not None and p30 is not None else None
+    rv15 = rv([x[4] for x in c[-16:]]) if len(c) >= 16 else None
+    nums = dict(px=px, vol_surge=surge, oi=oi, prem=prem, rv=rv15)
+    cards = [
+        card('A', 'Volume impulse', '-' if surge is None else f"last 5 min volume {surge:.1f}x the day's average; price {dp5:+,.0f} in 5 min" if dp5 is not None else f"{surge:.1f}x",
+             'up' if imp_dir > 0 else 'dn' if imp_dir < 0 else 'flat', '1.5x+ with a move = real money pushing it that way'),
+        card('B', 'Dealer gamma (GEX)', 'not available', 'flat', 'no free MCX option chain with open interest'),
+        card('C', 'Premium over international', '-' if prem is None else f"{prem:+.2f}% over {spec['intl']} x USD/INR" + (f" ({dprem:+.2f} in 30 min)" if dprem is not None else ''),
+             'up' if dprem is not None and dprem >= 0.1 else 'dn' if dprem is not None and dprem <= -0.1 else 'flat',
+             'a rising premium = Indian buyers paying up over the world price (the level includes import duty and carry; watch its change)'),
+        card('D', 'Realised volatility', '-' if rv15 is None else f"{rv15 * 100:.1f}% a year (15 min)", 'flat', 'no free MCX option IV to compare it with'),
+    ]
+    extra = [['Futures OI', buildup(px - pc if pc else None, oi - oi15 if oi15 is not None else None) + f" (last 15 min; {oi - oi0:+,} today)"],
+             ['Contract', tsym], ['Hours', 'MCX 9:00 - 23:30']]
+    return dict(name=spec['name'], px=px, chg=px - pc if pc else None, pct=(px / pc - 1) * 100 if pc else None, cards=cards,
+                read='volume pushing ' + ('up' if imp_dir > 0 else 'down') if imp_dir else 'no volume push', dir=imp_dir,
+                session='MCX session' if 540 <= now_ist().hour * 60 + now_ist().minute < 1410 else 'MCX closed', active=None, extra=extra, nums=nums)
+
+def btc_snapshot():
+    prem = get('https://fapi.binance.com/fapi/v1/premiumIndex?symbol=BTCUSDT', 12)
+    mark, idx = float(prem['markPrice']), float(prem['indexPrice'])
+    fund = float(prem['lastFundingRate']) * 100
+    basis = mark - idx
+    depth = get('https://fapi.binance.com/fapi/v1/depth?symbol=BTCUSDT&limit=20', 8)
+    bq = sum(float(x[1]) for x in depth['bids']); aq = sum(float(x[1]) for x in depth['asks'])
+    obi = (bq - aq) / (bq + aq) if bq + aq else None
+    oih = get('https://fapi.binance.com/futures/data/openInterestHist?symbol=BTCUSDT&period=5m&limit=13', 55)
+    oi, oi1h = float(oih[-1]['sumOpenInterest']), float(oih[0]['sumOpenInterest'])
+    kl = get('https://fapi.binance.com/fapi/v1/klines?symbol=BTCUSDT&interval=1m&limit=60', 20)
+    closes = [float(k[4]) for k in kl]
+    v5 = sum(float(k[5]) for k in kl[-5:]); tb5 = sum(float(k[9]) for k in kl[-5:])
+    taker = (2 * tb5 - v5) / v5 if v5 else None          # (buys - sells) / volume
+    dp1h = closes[-1] - closes[0]
+    t24 = get('https://fapi.binance.com/fapi/v1/ticker/24hr?symbol=BTCUSDT', 30)
+    # Deribit options: gamma and ATM IV
+    gx, fl, atm_iv = None, None, None
+    try:
+        ob = get('https://www.deribit.com/api/v2/public/get_book_summary_by_currency?currency=BTC&kind=option', 55, 20)['result']
+        S = ob[0]['underlying_price'] if ob else mark
+        opts, near_exp = [], None
+        exps = {}
+        for o in ob:
+            p = o['instrument_name'].split('-')
+            e = dt.datetime.strptime(p[1], '%d%b%y').replace(hour=8, tzinfo=dt.timezone.utc)
+            T = (e - dt.datetime.now(dt.timezone.utc)).total_seconds() / (365 * 86400)
+            if T <= 1 / 365 / 24 or not o.get('mark_iv'):
+                continue
+            K, call, v = float(p[2]), p[3] == 'C', o['mark_iv'] / 100
+            exps.setdefault(p[1], []).append((T, K, call, v, float(o.get('open_interest') or 0), o.get('underlying_price') or S))
+        for e, xs in exps.items():
+            for T, K, call, v, oi_, u in xs:
+                opts.append((K, call, v, oi_, T))
+        if opts:
+            gx = sum((1 if c else -1) * gamma(S, K, T, v, 0) * oi_ * S * S * 0.01 for K, c, v, oi_, T in opts) / 1e6
+            grid = [S * (1 + k * 0.002) for k in range(-40, 41)]
+            vals = [sum((1 if c else -1) * gamma(x, K, T, v, 0) * oi_ * x * x * 0.01 for K, c, v, oi_, T in opts) for x in grid]
+            for a_, b_, va, vb in zip(grid, grid[1:], vals, vals[1:]):
+                if (va > 0) != (vb > 0):
+                    x = a_ + (b_ - a_) * abs(va) / (abs(va) + abs(vb))
+                    if fl is None or abs(x - S) < abs(fl - S):
+                        fl = x
+            e0 = min(exps, key=lambda e: min(x[0] for x in exps[e]) if min(x[0] for x in exps[e]) > 1 / 365 else 9)
+            xs = exps[e0]
+            k0 = min({x[1] for x in xs}, key=lambda k: abs(k - S))
+            iv0 = [x[3] for x in xs if x[1] == k0]
+            atm_iv = sum(iv0) / len(iv0) if iv0 else None
+    except Exception:
+        pass
+    r = [math.log(b / a) for a, b in zip(closes[-16:], closes[-15:])]
+    rv15 = (math.sqrt(sum((x - sum(r) / len(r)) ** 2 for x in r) / (len(r) - 1)) * math.sqrt(365 * 1440)) if len(r) > 5 else None
+    edge = rv15 / atm_iv if rv15 and atm_iv else None
+    b15 = past('btc', 'basis', 15)
+    db = basis - b15 if b15 is not None else None
+    imp_dir = 1 if taker is not None and taker >= 0.15 else -1 if taker is not None and taker <= -0.15 else 0
+    bas_dir = 1 if obi is not None and obi >= 0.35 and (db is None or db >= 0) else -1 if obi is not None and obi <= -0.35 and (db is None or db <= 0) else 0
+    text, d, nal = align(imp_dir, bas_dir, edge, gx)
+    nums = dict(px=mark, basis=basis, fund=fund, obi=obi, oi=oi, taker=taker, gex=gx, flip=fl, atm_iv=atm_iv, rv=rv15, edge=edge, align=d, n=nal)
+    cards = [
+        card('A', 'Aggressive order flow', '-' if taker is None else f"taker buys - sells {taker:+.2f} of volume (5 min)",
+             'up' if imp_dir > 0 else 'dn' if imp_dir < 0 else 'flat', 'real market orders (Binance taker volume): +0.15 = buyers lifting the offer'),
+        card('B', 'Dealer gamma (Deribit)', '-' if gx is None else f"{gx:+,.1f} $m per 1%" + (f"; flip {fl:,.0f}" if fl else '; no flip within 8%'),
+             'dn' if gx is not None and gx < 0 else 'up' if gx is not None else 'flat',
+             ('NEGATIVE: moves get amplified' if gx is not None and gx < 0 else 'POSITIVE: moves get damped') + ' (assumes dealers long calls, short puts)'),
+        card('C', 'Basis + order book', f"perp - index {basis:+.1f} $" + (f" ({db:+.1f} in 15 min)" if db is not None else '') +
+             f"; funding {fund:+.4f}%" + (f"; order book {obi:+.2f}" if obi is not None else ''),
+             'up' if bas_dir > 0 else 'dn' if bas_dir < 0 else 'flat', 'book > +0.35 with the basis not falling = bids stacked under price'),
+        card('D', 'Edge (realised / implied)', '-' if edge is None else f"{edge:.2f} (moving {rv15 * 100:.0f}% vs IV {atm_iv * 100:.0f}% a year)",
+             'up' if edge is not None and edge >= 0.85 else 'dn' if edge is not None and edge < 0.70 else 'flat', 'above 0.85: moving more than options price in'),
+    ]
+    extra = [['Open interest', buildup(dp1h, oi - oi1h) + f" (1 hour: {oi - oi1h:+,.0f} BTC)"], ['Funding', f"{fund:+.4f}% per 8 hours"]]
+    return dict(name='BTC (Binance perpetual)', px=mark, chg=float(t24['priceChange']), pct=float(t24['priceChangePercent']), cards=cards,
+                read=text, dir=d, session='24 hours', active=None, extra=extra, nums=nums)
+
+def regime_snapshot():
+    out = {}
+    try:
+        vx = upstox_today('NSE_INDEX|India VIX')
+        pc = upstox_prev_close('NSE_INDEX|India VIX')
+        out['vix'] = (vx[-1][4], (vx[-1][4] / pc - 1) * 100 if pc else None) if vx else (None, None)
+    except Exception:
+        out['vix'] = (None, None)
+    for k in ('es', 'brent', 'inr', 'comex', 'wti'):
+        try:
+            out[k] = yahoo(YAHOO[k])
+        except Exception:
+            out[k] = (None, None)
+    risk = ((out['es'][1] or 0) <= -1 or (out['vix'][1] or 0) >= 8 or (out['inr'][1] or 0) >= 0.3)
+    return dict(items=[['India VIX', out['vix']], ['S&P 500 futures', out['es']], ['Brent', out['brent']], ['USD/INR', out['inr']],
+                       ['WTI', out['wti']], ['COMEX gold', out['comex']]],
+                risk_off=risk, note='RISK-OFF: global stress - big moves likelier' if risk else 'no global stress')
+
+def refresh():
+    jobs = [('nifty', lambda: index_snapshot('nifty')), ('sensex', lambda: index_snapshot('sensex')), ('crude', lambda: mcx_snapshot('crude')),
+            ('gold', lambda: mcx_snapshot('gold')), ('btc', btc_snapshot), ('regime', regime_snapshot)]
+    for a, f in jobs:
+        try:
+            s = f()
+            s['at'] = now_ist().strftime('%H:%M:%S')
+            with LOCK:
+                STATE[a] = s
+            if 'nums' in s:
+                HIST[a].append((time.time(), s['nums']))
+        except Exception as e:
+            with LOCK:
+                old = STATE.get(a) or {}
+                STATE[a] = dict(old, error=f"{type(e).__name__}: {e}"[:160])
+
+def record():
+    now = now_ist()
+    os.makedirs(os.path.join(DATA_DIR, 'flow'), exist_ok=True)
+    with LOCK:
+        row = dict(t=now.strftime('%H:%M'), **{a: s.get('nums') for a, s in STATE.items() if s.get('nums')})
+        row['regime'] = {k: v for k, v in (STATE.get('regime') or {}).get('items', [])}
+    with open(os.path.join(DATA_DIR, 'flow', f"{now.date()}.jsonl"), 'a') as f:
+        f.write(json.dumps(row, separators=(',', ':')) + '\n')
+
+def start(data_dir):
+    """The background loop: everything every 15 seconds, one recorded row a minute."""
+    global DATA_DIR
+    if THREAD:
+        return
+    DATA_DIR = data_dir
+    def run():
+        last = None
+        while True:
+            try:
+                refresh()
+                m = now_ist().strftime('%Y-%m-%d %H:%M')
+                if m != last:
+                    last = m
+                    record()
+            except Exception as e:
+                print(f"  (flow: {e})")
+            time.sleep(15)
+    THREAD.append(threading.Thread(target=run, daemon=True))
+    THREAD[0].start()
+
+def snapshot():
+    with LOCK:
+        return {a: {k: v for k, v in s.items() if k != 'nums'} for a, s in STATE.items()}
+
+def page():
+    """The Flow page, read from flow.html next to this file (a change shows without a restart)."""
+    p = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'flow.html')
+    with open(p, encoding='utf-8') as f:
+        return f.read()

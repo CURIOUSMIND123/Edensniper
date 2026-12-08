@@ -20,6 +20,14 @@ Nifty / Sensex CPR Breakout calls on your phone: an Android app with **notificat
 - The Chart, Options and BTC tabs show the server's pages; each page tells the app when it has loaded, and one that
   did not (the server restarting after an update, no network) loads again when its tab is shown and every 15 seconds
   while it is on screen (up to 10 minutes).
+- **Flow** (from 8 December 2026): for Nifty, Sensex, MCX crude and gold, and Bitcoin, four measures of where the big
+  money is pushing, every 15 seconds: (A) the 10 heaviest stocks' move in index points against the index's own move
+  (crude / gold: a volume surge; Bitcoin: real taker buying minus selling), (B) dealer gamma (GEX) and the
+  zero-gamma flip level from the option chain (Bitcoin: Deribit), (C) futures minus spot and the futures' buy / sell
+  queue (crude / gold: the premium over the world price x USD/INR; Bitcoin: perpetual minus index, funding, the order
+  book), (D) realised against implied volatility; with the global regime (India VIX, S&P 500 futures, Brent,
+  USD/INR), the futures' OI build-up, the 0.65-delta in-the-money strikes, the session windows and the option-buying
+  guardrails. Information, not calls; the server records it every minute to test it later. Also at /flow (with the key).
 - **Options** (from 21 October 2026): the current expiry's option chain for Nifty and Sensex, live (prices, change,
   open interest and its change; the at-the-money strike in blue, the index price as an orange line, in-the-money
   sides shaded), and a live chart of any call or put you tap (1 / 3 / 5 minutes) with that option's own CPR and

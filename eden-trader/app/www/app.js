@@ -62,7 +62,7 @@ function show(v) {
   for (const s of document.querySelectorAll('.view')) s.classList.add('hidden');
   $('v-' + v).classList.remove('hidden');
   for (const b of document.querySelectorAll('nav button')) b.classList.toggle('on', b.dataset.v === v);
-  const fr = $({chart: 'chart-frame', options: 'opt-frame', btc: 'btc-frame'}[v]);
+  const fr = $({chart: 'chart-frame', options: 'opt-frame', btc: 'btc-frame', flow: 'flow-frame'}[v]);
   if (fr) fr.dataset.tries = '0';                     // a tap on the tab always allows another try
   refresh();
 }
@@ -74,7 +74,7 @@ const stale = (f) => Date.now() - (+f.dataset.at || 0) > 30 * 60 * 1000;
 // no network) loads again when its tab is shown, and every 15 seconds while it is on screen (for up to 10 minutes)
 window.addEventListener('message', (e) => {
   if (!e.data || e.data.eden !== 'loaded') return;
-  for (const id of ['chart-frame', 'opt-frame', 'btc-frame']) {
+  for (const id of ['chart-frame', 'opt-frame', 'btc-frame', 'flow-frame']) {
     const f = $(id);
     if (f && f.contentWindow === e.source) { f.dataset.ok = '1'; f.dataset.tries = '0'; }
   }
@@ -111,6 +111,15 @@ function btcView() {
   if (!ready()) return;
   const src = cfg.server.replace(/\/+$/, '') + '/btc?key=' + encodeURIComponent(cfg.key);
   loadFrame(f, src);
+}
+
+// the Flow screen: heavyweights, dealer gamma, basis / order book, realised vs implied volatility, all assets
+function flowView() {
+  const f = $('flow-frame');
+  $('flow-empty').classList.toggle('hidden', !!ready());
+  f.classList.toggle('hidden', !ready());
+  if (!ready()) return;
+  loadFrame(f, cfg.server.replace(/\/+$/, '') + '/flow?key=' + encodeURIComponent(cfg.key));
 }
 
 function tgts(c) {
@@ -279,6 +288,7 @@ async function refresh() {
   if (view === 'chart') chartView();
   else if (view === 'options') optionsView();
   else if (view === 'btc') btcView();
+  else if (view === 'flow') flowView();
   else if (view === 'calls') await callsView();
   else if (view === 'history') await historyView();
   else if (view === 'settings') settingsView();
@@ -358,7 +368,7 @@ async function main() {
     }
   };
   timer = setInterval(() => { if (!document.hidden && view === 'calls') callsView(); }, 3000);
-  setInterval(() => { if (!document.hidden && (view === 'chart' || view === 'options' || view === 'btc')) refresh(); }, 15000);
+  setInterval(() => { if (!document.hidden && (view === 'chart' || view === 'options' || view === 'btc' || view === 'flow')) refresh(); }, 15000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { refresh(); checkOta(); } });
   if (window.__otaBooted) window.__otaBooted();
   if (!ready()) { show('settings'); return; }

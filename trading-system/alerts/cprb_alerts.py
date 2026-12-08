@@ -110,6 +110,9 @@ BTC_CALLS = True                  # PAPER ONLY, WATCH ONLY (asked on 31 October 
                                   # 2026 +$1,358 a BTC (lost money in 20 of the 24 months of 2024-2025) - no better than
                                   # random entries. Kept on the chart to watch; nothing tested on BTC beat a coin
 BTC_TP, BTC_SL = 450, 150
+FLOW_SCREEN = True                # the Flow screen (asked on 8 December 2026; flow.py, flow.html): heavyweight impulse, dealer
+                                  # gamma, basis / order book, realised vs implied volatility, for Nifty, Sensex, MCX crude
+                                  # and gold, and Bitcoin; information only, recorded every minute (DATA_DIR/flow/) to test
 EXTRA_SRC = ('CPR BREAK', 'OPEN HIGH LOW', 'GAP FILL', 'SECOND CHANCE', 'OI WALL')   # their own trades, next to the others
 CPR_TP = {'nifty': 60, 'sensex': 200}   # the CPR BREAK calls' target and stop, index points
 CPR_SL = {'nifty': 35, 'sensex': 100}
@@ -3560,6 +3563,15 @@ def chart_page(var='CHART_HTML'):
         P.update(src=html, pv=hashlib.sha256(html.encode()).hexdigest()[:10])
     return html.replace('%PAGEVER%', P['pv'])
 
+def flow_ver():
+    """The Flow page's version (flow.html's hash): the page reloads itself when it changes."""
+    import hashlib
+    try:
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'flow.html'), 'rb') as f:
+            return hashlib.sha256(f.read()).hexdigest()[:10]
+    except OSError:
+        return ''
+
 def page_ver(var):
     """The version of the page now in this file: a page open in a phone reloads itself when it changes."""
     chart_page(var)
@@ -3699,6 +3711,12 @@ def serve_chart(names):
                 except Exception as e:
                     body = json.dumps(dict(error=f"Bitcoin not available ({e})")).encode()
                 ctype = 'application/json'
+            elif self.path.startswith('/api/flow'):
+                import flow
+                body, ctype = json.dumps(dict(flow.snapshot(), pv=flow_ver())).encode(), 'application/json'
+            elif self.path.split('?')[0] == '/flow':
+                import flow
+                body, ctype = flow.page().replace('%PAGEVER%', flow_ver()).encode(), 'text/html; charset=utf-8'
             elif self.path.split('?')[0] == '/btc':
                 body, ctype = chart_page('BTC_HTML').encode(), 'text/html; charset=utf-8'
             elif self.path.split('?')[0] == '/options':
@@ -3728,6 +3746,12 @@ def serve_chart(names):
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     CHART_SERVER.append(srv)
     btc_alerts()
+    if FLOW_SCREEN:
+        try:
+            import flow
+            flow.start(DATA_DIR)
+        except Exception as e:
+            print(f"  (flow screen not started: {e})")
     if CHART_HOST == '127.0.0.1' and not (CHART_KEY or CHART_KEY_SHA256):
         print(f"LIVE CHART: open http://127.0.0.1:{CHART_PORT} in Chrome on this phone.")
     else:

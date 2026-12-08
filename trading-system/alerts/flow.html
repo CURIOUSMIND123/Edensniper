@@ -1,0 +1,94 @@
+<!doctype html><html><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#ffffff"><title>Flow</title>
+<style>
+html,body{height:100%}
+body{margin:0;background:#ffffff;color:#131722;font:13px -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+#bar{display:flex;flex-wrap:wrap;align-items:center;gap:4px;padding:6px 8px;border-bottom:1px solid #e0e3eb;position:sticky;top:0;background:#fff;z-index:3}
+#bar button{border:0;background:none;color:#131722;font-weight:600;font-size:13px;font-family:inherit;padding:6px 10px;border-radius:6px;cursor:pointer}
+#bar button.on{color:#2962ff;background:#f0f3fa}
+#at{margin-left:auto;color:#787b86;font-size:11px}
+#regime{display:flex;flex-wrap:wrap;gap:4px 12px;padding:6px 10px;border-bottom:1px solid #e0e3eb;font-size:12px;color:#787b86}
+#regime b{color:#131722;font-weight:600}
+.risk{color:#fff;background:#f23645;border-radius:4px;padding:1px 6px;font-weight:700}
+.calm{color:#089981;font-weight:600}
+#head{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;padding:10px 10px 4px}
+#head .nm{font-weight:700;font-size:15px}#head .px{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums}
+.up{color:#089981}.dn{color:#f23645}.mut{color:#787b86}
+#read{margin:6px 10px;padding:8px 10px;border-radius:8px;background:#f0f3fa;font-weight:600}
+#read.up{background:#e6f6f2;color:#067a64}#read.dn{background:#fdecee;color:#c22333}
+#read small{display:block;font-weight:400;color:#787b86;margin-top:2px}
+#cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:8px;padding:6px 10px}
+.card{border:1px solid #e0e3eb;border-left:4px solid #b2b5be;border-radius:8px;padding:8px 10px;min-width:0}
+.card.up{border-left-color:#089981}.card.dn{border-left-color:#f23645}
+.card .t{display:flex;gap:6px;align-items:center;font-weight:700}
+.card .k{display:inline-block;width:18px;height:18px;border-radius:4px;background:#131722;color:#fff;text-align:center;font-size:11px;line-height:18px}
+.card .v{margin:4px 0 2px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.card .m{color:#787b86;font-size:12px;overflow-wrap:anywhere}
+table{border-collapse:collapse;width:calc(100% - 20px);margin:6px 10px;font-size:12px}
+td{border-bottom:1px solid #f0f3fa;padding:5px 4px;vertical-align:top;overflow-wrap:anywhere}td:first-child{color:#787b86;width:34%}
+details{margin:8px 10px;border:1px solid #e0e3eb;border-radius:8px;padding:6px 10px}
+summary{font-weight:700;cursor:pointer}
+details li{margin:4px 0}
+#foot{padding:8px 10px 18px;color:#787b86;font-size:11px}
+#err{color:#f23645;padding:0 10px}
+</style></head><body>
+<div id="bar"><button data-a="nifty">NIFTY</button><button data-a="sensex">SENSEX</button><button data-a="crude">CRUDE</button>
+<button data-a="gold">GOLD</button><button data-a="btc">BTC</button><span id="at"></span></div>
+<div id="regime">loading...</div>
+<div id="head"></div>
+<div id="read"></div>
+<div id="err"></div>
+<div id="cards"></div>
+<table id="extra"></table>
+<details><summary>Guardrails for buying options</summary><ul>
+<li><b>Strike:</b> buy in-the-money options near 0.60-0.72 delta (shown above for Nifty / Sensex), not cheap far-OTM ones that lose their time value in any pause.</li>
+<li><b>Size:</b> at most 25-30% of the account in one trade; a stop near -18% of the premium; fix the rupee loss you accept first, then the quantity.</li>
+<li><b>Day stop:</b> stop for the day after 2 losses in a row or -10% of the account. One attempt per level.</li>
+<li><b>Windows:</b> 9:25-11:15 and 13:45-14:50; stand aside in the 11:15-13:45 chop; on expiry day close 0DTE options by 14:55.</li>
+<li><b>Events</b> (RBI, Fed, big results): about 75% in the main in-the-money leg and 25% in a cheap opposite option as a hedge.</li>
+</ul></details>
+<div id="foot">Information, not calls. These measures have no free history to test them: the server records them every minute from 8 December 2026, to test them later. GEX assumes dealers are long the calls and short the puts; implied volatility is worked out from the option prices; Nifty / Sensex weights of the 10 heavyweights are approximate.</div>
+<script>
+const $ = (id) => document.getElementById(id);
+const PV = '%PAGEVER%';
+try { if (window.parent !== window) window.parent.postMessage({eden: 'loaded'}, '*'); } catch (e) { /* not inside the app */ }
+const keyq = () => { const k = new URLSearchParams(location.search).get('key'); return k ? '?key=' + encodeURIComponent(k) : ''; };
+const esc = (x) => String(x == null ? '' : x).replace(/[&<>"']/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+const fmt = (x, d) => x == null ? '-' : Number(x).toLocaleString('en-IN', {minimumFractionDigits: d == null ? 2 : d, maximumFractionDigits: d == null ? 2 : d});
+let asset = 'nifty', D = null, busy = false;
+try { asset = localStorage.getItem('flowAsset') || 'nifty'; } catch (e) {}
+function render() {
+  for (const b of document.querySelectorAll('#bar button')) b.classList.toggle('on', b.dataset.a === asset);
+  if (!D) return;
+  const R = D.regime;
+  if (R && R.items) {
+    $('regime').innerHTML = R.items.map((x) => `<span>${esc(x[0])} <b>${x[1][0] == null ? '-' : fmt(x[1][0])}</b>` +
+      (x[1][1] == null ? '' : ` <span class="${x[1][1] >= 0 ? 'up' : 'dn'}">${x[1][1] >= 0 ? '+' : ''}${fmt(x[1][1])}%</span>`) + '</span>').join('') +
+      (R.risk_off ? `<span class="risk">${esc(R.note)}</span>` : `<span class="calm">${esc(R.note)}</span>`);
+  }
+  const A = D[asset];
+  if (!A || !A.cards) { $('head').innerHTML = ''; $('cards').innerHTML = ''; $('extra').innerHTML = ''; $('read').textContent = 'no data yet'; $('err').textContent = A && A.error ? A.error : ''; return; }
+  $('err').textContent = A.error ? 'last update failed: ' + A.error : '';
+  $('at').textContent = 'updated ' + (A.at || '');
+  $('head').innerHTML = `<span class="nm">${esc(A.name)}</span><span class="px">${fmt(A.px)}</span>` +
+    (A.chg == null ? '' : `<span class="${A.chg >= 0 ? 'up' : 'dn'}">${A.chg >= 0 ? '+' : ''}${fmt(A.chg)} (${A.pct >= 0 ? '+' : ''}${fmt(A.pct)}%)</span>`);
+  const rd = $('read');
+  rd.className = A.dir > 0 ? 'up' : A.dir < 0 ? 'dn' : '';
+  rd.innerHTML = esc(A.read) + `<small>${esc(A.session)}${A.active === false && A.dir ? ' - outside the active windows' : ''}</small>`;
+  $('cards').innerHTML = A.cards.map((c) => `<div class="card ${c.tone}"><div class="t"><span class="k">${esc(c.k)}</span>${esc(c.title)}</div>` +
+    `<div class="v ${c.tone === 'up' ? 'up' : c.tone === 'dn' ? 'dn' : ''}">${esc(c.value)}</div><div class="m">${esc(c.meaning)}</div></div>`).join('');
+  $('extra').innerHTML = (A.extra || []).map((r) => `<tr><td>${esc(r[0])}</td><td>${esc(r[1])}</td></tr>`).join('');
+}
+async function load() {
+  if (busy) return;
+  busy = true;
+  try {
+    const d = await (await fetch('/api/flow' + keyq(), {cache: 'no-store'})).json();
+    if (d.pv && d.pv !== PV) { location.reload(); return; }
+    D = d; render();
+  } catch (e) { $('err').textContent = 'No data: is the program running?'; }
+  finally { busy = false; }
+}
+for (const b of document.querySelectorAll('#bar button')) b.onclick = () => { asset = b.dataset.a; try { localStorage.setItem('flowAsset', asset); } catch (e) {} render(); };
+render(); load(); setInterval(load, 5000);
+</script></body></html>

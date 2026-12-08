@@ -113,6 +113,16 @@ FAILED the 2024-2026 re-check (`research/quant/btc_stop_autopsy.py`, the same ru
 2026 +$1,358 a BTC, no better than random entries, so the screen marks it "watch only"; nothing tested on BTC beat a
 coin flip (`btc_scalp.py`, `btc_confluence.py`, `btc_signs.py`).
 
+The Flow screen (from 8 December 2026; `flow.py`, `flow.html`, `/flow`, `/api/flow`, `FLOW_SCREEN`): a background
+loop every 15 seconds works out, for Nifty, Sensex, MCX crude and gold, and Bitcoin, from free public data (Groww's
+option chain and futures, Upstox 1-minute candles of the indices, the 10 heaviest stocks and the near MCX futures,
+Yahoo for S&P 500 futures / Brent / WTI / COMEX gold / USD/INR, Binance, Deribit): the heavyweights' impulse against
+the index, net dealer gamma and the zero-gamma flip (implied volatility from the option prices, Black-Scholes; dealers
+assumed long calls and short puts), the basis and the futures' order-book imbalance, realised against implied
+volatility, the futures' OI build-up and the 0.65-delta strikes. From 15:00 on an expiry day it uses the next
+expiry's chain. Each minute one row goes to DATA_DIR/flow/<day>.jsonl, so these measures can be tested once there is
+some history. The page is read from flow.html on every request (a change shows without a restart).
+
 Core calls only (from 3 December 2026; `/api/settings?core_only=1`, the app's Settings switch): each call's alerts (its
 entry, book-half, exit, a skipped signal, a second-chance order, its D paper alert) carry the call's setup (`src`,
 from `call_src()`); with `core_only` on, `/api/events` leaves out every call but `CORE_SRC` (BREAKOUT, MAGNET) for the
