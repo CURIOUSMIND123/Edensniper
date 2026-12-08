@@ -2312,6 +2312,29 @@ no trade otherwise, a fixed Rs 7,000 risk a trade. Swing low = the last 30 minut
 
 Conclusion: not added as calls; "sweep + fast reclaim + room of 150+" is the only piece worth watching, on few trades.
 
+## The Flow screen's measures, and a first test of dealer gamma (`gex_test.py`; 8 December 2026)
+
+Asked: an "institutional" screen for Nifty, Sensex, crude, gold and Bitcoin - the heavyweights' weighted impulse
+against the index, net dealer gamma (GEX) and the zero-gamma flip, the futures basis and order-book imbalance,
+realised against implied volatility - with option-buying guardrails. Built as the app's Flow tab from free data
+(alerts/flow.py); none of it has a free history, so the server records every minute from 8 December 2026.
+
+The one part that can be checked already is GEX: the option chains recorded every minute since 21 October give it
+for 32 days. Every 15 minutes 09:45-14:15, GEX as the Flow screen works it out (implied volatility from the option
+prices; dealers assumed long calls, short puts), then the next hour:
+
+| Next hour | Nifty GEX < 0 | Nifty GEX > 0 | Sensex GEX < 0 | Sensex GEX > 0 |
+|---|---|---|---|---|
+| moments (days) | 175 (22) | 413 (30) | 208 (20) | 373 (28) |
+| range, median | 0.34% | 0.36% | 0.36% | 0.35% |
+| distance moved, median | 0.16% | 0.17% | 0.16% | 0.17% |
+| kept going after a 0.1%+ half hour | 45% | 55% | 50% | 53% |
+
+- Negative gamma ("dealers must chase: trend days") did not bring bigger or straighter moves: the next hour's range
+  was the same either way, and moves kept going slightly less often (the opposite of the idea). Without expiry days
+  the same. 32 days is a small sample, and the dealers' side is assumed, not known.
+- The Flow screen keeps GEX as information; the recorded rows will allow a proper test of all four measures later.
+
 ## How to re-check all of this
 
 - `python research/fair_price_backtest.py` downloads the candles and re-runs the Fair Price test.
