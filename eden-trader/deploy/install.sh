@@ -73,9 +73,9 @@ else
   log "Caddy not found: the app's API stays on 127.0.0.1:$PORT"
 fi
 
-# start now if it isn't running; restart only when the program, its history or these files changed; in market hours
+# start now if it isn't running; restart only when the program (alerts/*.py), its history or these files changed; in market hours
 # tick.sh restarts it at a safe moment (no trade open, between 5-minute candles, not 9:10-10:05) or after the close
-sum="$(cat "$APP/trading-system/alerts/cprb_alerts.py" "$APP/trading-system/alerts/history-2026.json" "$APP"/eden-trader/deploy/* "$ENV" 2>/dev/null | sha256sum | cut -d' ' -f1)"
+sum="$(cat "$APP"/trading-system/alerts/*.py "$APP/trading-system/alerts/history-2026.json" "$APP"/eden-trader/deploy/* "$ENV" 2>/dev/null | sha256sum | cut -d' ' -f1)"
 if ! systemctl is-active --quiet eden-trader.service; then
   systemctl start eden-trader.service && log "started"
   echo "$sum" > "$DATA/.deployed"
