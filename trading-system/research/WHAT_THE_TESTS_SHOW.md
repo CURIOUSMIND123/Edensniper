@@ -2335,6 +2335,20 @@ prices; dealers assumed long calls, short puts), then the next hour:
   the same. 32 days is a small sample, and the dealers' side is assumed, not known.
 - The Flow screen keeps GEX as information; the recorded rows will allow a proper test of all four measures later.
 
+## The Flow signals replayed through 8 December 2026 (`flow_replay.py`)
+
+Asked: what would the new Flow screen have traded that day, with Rs 50,000? Its rules minute by minute (the futures'
+buy / sell queue wasn't recorded, so 3 of the other 4 votes had to agree), options at the 0.65-delta strike from the
+recorded chain, up to 30% of the account a trade, stop -18%, target +30%, an hour at most, Rs 60 charges a trade.
+
+- Nifty (expiry day): 74 minutes with 3+ signals up, none taken - the same-day options were dear for how little Nifty
+  moved (edge 0.17-0.63), or it was outside the windows.
+- Sensex: 2 trades, both BUY CALL: 09:30 84,100 CE at Rs 733.80 -> target at 10:15 (+30%, +Rs 4,343 on 1 lot of 20);
+  10:30 84,700 CE at Rs 777.20 -> out after an hour at Rs 819.10 (+5.4%, +Rs 778). Rs 50,000 -> Rs 55,121.
+- Crude (1 crude-mini lot): 3 trades, +Rs 60, -Rs 130, -Rs 361. Gold: 2 trades, both stopped (-326, -324 points; a
+  gold-mini lot needs more margin than Rs 50,000). Bitcoin: not replayable from here.
+- One day says little either way; the screen's own record of every signal from 9 December will tell.
+
 ## How to re-check all of this
 
 - `python research/fair_price_backtest.py` downloads the candles and re-runs the Fair Price test.
