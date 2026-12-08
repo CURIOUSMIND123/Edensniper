@@ -44,6 +44,13 @@ details li{margin:4px 0}
 #record table{width:100%;margin:6px 0 0}#record td{font-size:12px;padding:3px 2px}#record td:first-child{width:auto}
 #risk{margin:0 10px;font-size:12px}
 #details{margin:8px 10px}#details summary{font-weight:700}
+#map{margin:8px 10px;border:1px solid #e0e3eb;border-radius:8px;padding:8px 10px}
+#map h4{margin:0 0 4px;font-size:14px}#map .now{font-size:13px;margin-bottom:6px}
+#map .cols{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+#map .lv{font-size:12px;padding:4px 0;border-bottom:1px solid #f0f3fa}
+#map .lv b{font-variant-numeric:tabular-nums}
+#map .odds{display:inline-block;min-width:34px;text-align:center;border-radius:4px;padding:0 4px;font-weight:700;font-size:11px;color:#fff}
+#map small{color:#787b86}
 #err{color:#f23645;padding:0 10px}
 </style></head><body>
 <div id="bar"><button data-a="nifty">NIFTY</button><button data-a="sensex">SENSEX</button><button data-a="crude">CRUDE</button>
@@ -53,6 +60,7 @@ details li{margin:4px 0}
 <div id="risk"></div>
 <ul id="why"></ul>
 <div id="gates"></div>
+<div id="map" hidden></div>
 <div id="openTrade" hidden></div>
 <div id="record"></div>
 <div id="err"></div>
@@ -99,6 +107,21 @@ function render() {
   $('why').innerHTML = (V.why || []).map((w) => `<li><span class="${w.v > 0 ? 'u' : 'd'}">${w.v > 0 ? '&#9650;' : '&#9660;'}</span> ${esc(w.t)}</li>`).join('') ||
     '<li class="mut">no signal is pointing either way right now</li>';
   $('gates').textContent = V.action === 'WAIT' && V.gates && V.gates.length ? 'Not now: ' + V.gates.join('; ') : '';
+  const M = A.map, mp = $('map');
+  mp.hidden = !(M && (M.above.length || M.below.length));
+  if (!mp.hidden) {
+    const col = (o) => o >= 60 ? '#089981' : o >= 30 ? '#e8a317' : '#b2b5be';
+    const lv = (x, up) => `<div class="lv"><span class="odds" style="background:${col(x.odds)}">${x.odds}%</span> <b>${fmt(x.px, 0)}</b> ${esc(x.name)}` +
+      `<br><small>${up ? '+' : ''}${fmt(x.pts, 0)} pts (${x.pct}%)</small></div>`;
+    const a0 = M.above[0], b0 = M.below[0];
+    mp.innerHTML = '<h4>Move map: where price can go from here</h4>' +
+      `<div class="now">Now between <b>${b0 ? fmt(b0.px, 0) + ' ' + esc(b0.name) : '-'}</b> and <b>${a0 ? fmt(a0.px, 0) + ' ' + esc(a0.name) : '-'}</b>.</div>` +
+      `<div class="cols"><div><small>ABOVE (book calls here)</small>${M.above.map((x) => lv(x, true)).join('')}</div>` +
+      `<div><small>BELOW (book puts here)</small>${M.below.map((x) => lv(x, false)).join('')}</div></div>` +
+      '<small>% = how often price touched a level that far away within the next hour, from any moment (2023-2026, Nifty and ' +
+      'Sensex). No level type held or turned price better than a random price did, so distance is what counts: book at a ' +
+      'level you can reach rather than hoping for a far one, and keep the exit beyond the noise (0.1% or more).</small>';
+  }
   const T = A.track || {};
   const ot = $('openTrade');
   ot.hidden = !T.open;

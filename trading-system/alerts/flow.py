@@ -189,6 +189,63 @@ def align(imp_dir, bas_dir, edge, gex):
         return 'no alignment: impulse and basis do not agree', 0, n
     return f"{'BUY' if d > 0 else 'SELL'} bias, {n} of 4 line up", d, n
 
+# how often price touched a level this far away (%) within the next hour, from any moment 09:30-14:30, up or down
+# (research/quant/level_map.py, Nifty and Sensex 2023-2026; real levels and random prices alike - distance is all that
+# counts). Between the points: straight lines.
+REACH = ((0.0, 100), (0.05, 76), (0.10, 55), (0.15, 39), (0.20, 28), (0.25, 20), (0.30, 14), (0.40, 7), (0.50, 4),
+         (0.60, 2), (0.80, 1))
+ROUNDS = {'nifty': 100, 'sensex': 500}
+
+def reach_odds(dist_pct):
+    for (x0, y0), (x1, y1) in zip(REACH, REACH[1:]):
+        if dist_pct < x1:
+            return round(y0 + (y1 - y0) * (dist_pct - x0) / (x1 - x0))
+    return 1
+
+
+def move_map(n, S, ix, rows):
+    """Today's levels above and below price: yesterday's high / low / close, the CPR and pivots (official daily candle),
+    the first 15 minutes' range, round numbers, the option OI walls; each with its distance and the odds of getting there
+    within an hour."""
+    spec = INDEX[n]
+    t = now_ist().date()
+    d = get(f"https://api.upstox.com/v3/historical-candle/{urllib.parse.quote(spec['key'], safe='')}/days/1/{t - dt.timedelta(days=1)}/{t - dt.timedelta(days=12)}", 3600)
+    prev = sorted(r for r in d['data']['candles'] if r[0][:10] < str(t))
+    lv = {}
+    if prev:
+        H, L, C = prev[-1][2], prev[-1][3], prev[-1][4]
+        P = (H + L + C) / 3
+        bc = (H + L) / 2
+        tc = 2 * P - bc
+        lv.update({'CPR top': max(tc, bc), 'CPR bottom': min(tc, bc), 'pivot': P, 'R1': 2 * P - L, 'S1': 2 * P - H,
+                   'R2': P + (H - L), 'S2': P - (H - L), 'yesterday high': H, 'yesterday low': L, 'yesterday close': C})
+    first = [x for x in ix if x[0] < 570]
+    if len(first) >= 15:
+        lv['15-min high'], lv['15-min low'] = max(x[2] for x in first), min(x[3] for x in first)
+    step = ROUNDS[n]
+    for k in range(-3, 4):
+        r = (round(S / step) + k) * step
+        lv[f"round number {r:,.0f}"] = r
+    calls = [(K, ce.get('openInterest') or 0) for K, ce, pe in rows if K >= S and ce]
+    puts = [(K, pe.get('openInterest') or 0) for K, ce, pe in rows if K <= S and pe]
+    if calls:
+        lv['call OI wall'] = max(calls, key=lambda x: x[1])[0]
+    if puts:
+        lv['put OI wall'] = max(puts, key=lambda x: x[1])[0]
+    pts = sorted((v, 'round number' if k.startswith('round number') else k) for k, v in lv.items() if v)
+    merged = []                                  # levels within 0.03% of each other count as one
+    for v, k in pts:
+        if merged and abs(v - merged[-1][0]) / v < 0.0003:
+            merged[-1] = (merged[-1][0], merged[-1][1] + ' + ' + k)
+        else:
+            merged.append((v, k))
+    def row(v, k):
+        dp = abs(v - S) / S * 100
+        return dict(name=k, px=round(v, 2), pts=round(v - S, 1), pct=round(dp, 2), odds=reach_odds(dp))
+    above = [row(v, k) for v, k in merged if v > S * 1.0003][:4]
+    below = [row(v, k) for v, k in reversed(merged) if v < S * 0.9997][:4]
+    return dict(above=above, below=below)
+
 WORDS = {'nifty': ('BUY CALL', 'BUY PUT'), 'sensex': ('BUY CALL', 'BUY PUT'), 'btc': ('BUY', 'SELL'), 'crude': ('BUY', 'SELL'),
          'gold': ('BUY', 'SELL')}
 
@@ -318,17 +375,43 @@ def index_snapshot(n):
     if edge is not None and edge < 0.70:
         gates.append(f"options cost more than the movement justifies (edge {edge:.2f})")
     out_by = '14:55 (expiry day)' if ex == str(now.date()) else '15:15'
+    try:
+        mp = move_map(n, S, ix, near)
+    except Exception:
+        mp = dict(above=[], below=[])
+    levels_for = {}
+    for tag, sd in (('CE', 1), ('PE', -1)):
+        ahead = mp['above'] if sd > 0 else mp['below']
+        behind = mp['below'] if sd > 0 else mp['above']
+        tgt = next((x for x in ahead if x['pct'] >= 0.15), ahead[-1] if ahead else None)
+        stp = next((x for x in behind if x['pct'] >= 0.10), behind[-1] if behind else None)
+        nxt = next((x for x in ahead if tgt and abs(x['pts']) > abs(tgt['pts'])), None)
+        levels_for[tag] = (tgt, stp, nxt)
     def plan(tag):
         v = ditm[tag]
+        tgt, stp, nxt = levels_for[tag]
         if not v:
-            return f"buy an in-the-money {tag} near 0.65 delta; stop -18%, target +30%; out by {out_by}"
-        return (f"buy {v[0]:,.0f} {tag} (delta {abs(v[1]):.2f}) at about Rs {v[2]:,.1f}; stop Rs {v[2] * 0.82:,.1f} (-18%), "
-                f"target Rs {v[2] * 1.30:,.1f} (+30%), then trail; out by {out_by}")
-    hold = ('' if gx is None else 'trend conditions (negative gamma): let it run to the target' if gx < 0 else
-            'pinned conditions (positive gamma): take +15-20% quickly')
-    vd = verdict(n, votes, gates, plan('CE'), plan('PE'), hold)
+            return f"buy an in-the-money {tag} near 0.65 delta; out by {out_by}"
+        p, dl = v[2], abs(v[1])
+        txt = f"buy {v[0]:,.0f} {tag} (delta {dl:.2f}) at about Rs {p:,.1f}"
+        if tgt:
+            txt += (f"; book at {tgt['name']} {tgt['px']:,.0f} ({abs(tgt['pts']):,.0f} pts away), option about "
+                    f"Rs {p + dl * abs(tgt['pts']):,.1f}")
+        if stp:
+            txt += f"; exit if {stp['name']} {stp['px']:,.0f} breaks (option about Rs {max(p - dl * abs(stp['pts']) - dl * S * 0.0005, p * 0.75):,.1f})"
+        if tgt and stp:
+            txt += (f"; by distance alone price touches the booking level within the hour about {tgt['odds']}% of the time and the "
+                    f"exit about {reach_odds(stp['pct'] + 0.05)}% - the signals have to beat that")
+        txt += f"; never more than -25% on the option; out by {out_by}"
+        if tgt and nxt:
+            txt += (f". If it goes through {tgt['px']:,.0f} without stopping, book most there and keep a small part for "
+                    f"{nxt['name']} {nxt['px']:,.0f} (about {nxt['odds']}%), exit for that part moved to {tgt['px']:,.0f}")
+        return txt
+
+    vd = verdict(n, votes, gates, plan('CE'), plan('PE'))
     vd['option'] = {1: ditm['CE'] and dict(k=ditm['CE'][0], kind='CE', prem=ditm['CE'][2]),
                     -1: ditm['PE'] and dict(k=ditm['PE'][0], kind='PE', prem=ditm['PE'][2])}
+    vd['levels'] = {1: [x and x['px'] for x in levels_for['CE'][:2]], -1: [x and x['px'] for x in levels_for['PE'][:2]]}
     vd['expiry_today'] = ex == str(now.date())
     nums = dict(spot=S, fut=F, basis=basis, obi=obi, gex=gx, flip=fl, atm_iv=atm_iv, rv=rv15, edge=edge, imp5=imp[5], act5=act[5], gap5=gap5, foi=foi,
                 vwap=vwap, score=vd['score'], action=vd['action'])
@@ -340,7 +423,7 @@ def index_snapshot(n):
         card('B', 'Dealer gamma (GEX)', '-' if gx is None else f"{gx:+,.0f} Rs cr per 1%" + (f"; flip {fl:,.0f}" if fl else '; no flip within 4%'),
              'dn' if gx is not None and gx < 0 else 'up' if gx is not None else 'flat',
              ('NEGATIVE: dealers add to moves - trends run, option buyers can chase' if gx is not None and gx < 0 else
-              'POSITIVE: dealers damp moves - pinning between walls, take quick scalps only') + ' (assumes dealers long calls, short puts)'),
+              'POSITIVE: dealers damp moves - pinning between walls, take quick scalps only') + ' (assumes dealers long calls, short puts; our test of 32 days found no difference in how far price moved)'),
         card('C', 'Basis + order book', '-' if basis is None else f"futures {F:,.1f}: basis {basis:+.1f}" + (f" ({db:+.1f} in 15 min)" if db is not None else '') +
              (f"; order book {obi:+.2f}" if obi is not None else ''),
              'up' if bas_dir > 0 else 'dn' if bas_dir < 0 else 'flat',
@@ -358,7 +441,7 @@ def index_snapshot(n):
              ['Expiry', f"{ex}" + (' - TODAY: flatten 0DTE by 14:55' if ex == str(now.date()) else
                                    ' (today\'s expiry is over: gamma and IV use the next one)' if rolled else '')]]
     return dict(name=spec['name'], px=S, chg=(S - pc) if pc else None, pct=((S / pc - 1) * 100) if pc else None, cards=cards,
-                read=text, dir=d, session=sess, active=active, extra=extra, nums=nums, verdict=vd, _prem=prem)
+                read=text, dir=d, session=sess, active=active, extra=extra, nums=nums, verdict=vd, _prem=prem, map=mp)
 
 MCX_KEYS = {}
 
@@ -512,7 +595,7 @@ def btc_snapshot():
              'up' if imp_dir > 0 else 'dn' if imp_dir < 0 else 'flat', 'real market orders (Binance taker volume): +0.15 = buyers lifting the offer'),
         card('B', 'Dealer gamma (Deribit)', '-' if gx is None else f"{gx:+,.1f} $m per 1%" + (f"; flip {fl:,.0f}" if fl else '; no flip within 8%'),
              'dn' if gx is not None and gx < 0 else 'up' if gx is not None else 'flat',
-             ('NEGATIVE: moves get amplified' if gx is not None and gx < 0 else 'POSITIVE: moves get damped') + ' (assumes dealers long calls, short puts)'),
+             ('NEGATIVE: moves get amplified' if gx is not None and gx < 0 else 'POSITIVE: moves get damped') + ' (assumes dealers long calls, short puts; our test of 32 days found no difference in how far price moved)'),
         card('C', 'Basis + order book', f"perp - index {basis:+.1f} $" + (f" ({db:+.1f} in 15 min)" if db is not None else '') +
              f"; funding {fund:+.4f}%" + (f"; order book {obi:+.2f}" if obi is not None else ''),
              'up' if bas_dir > 0 else 'dn' if bas_dir < 0 else 'flat', 'book > +0.35 with the basis not falling = bids stacked under price'),
@@ -596,16 +679,22 @@ def track(a, s):
     m, t = now.hour * 60 + now.minute, time.time()
     o = TRACK['open'].get(a)
     if o:
+        lvl = None
         if a in INDEXES:
             cur = (s.get('_prem') or {}).get(o['opt'])
             if cur is None:
                 return
             ret = cur / o['entry'] - 1
+            tg, sp, px, sd = o.get('tgt_idx'), o.get('stp_idx'), s['px'], o['side']
+            lvl = ('target level' if tg and sd * (px - tg) >= 0 else
+                   'stop level' if sp and sd * (sp - px) >= sp * 0.0005 else
+                   'stop' if ret <= -0.25 else None)
         else:
             cur = s['px']
             ret = o['side'] * (cur / o['entry'] - 1)
-        why = ('stop' if ret <= -STOP[a] else 'target' if ret >= (0.30 if a in INDEXES else 2 * STOP[a]) else
-               '60 minutes' if t - o['t'] >= 3600 else
+        why = (lvl if a in INDEXES and lvl else None if a in INDEXES and o.get('tgt_idx') else
+               'stop' if ret <= -STOP[a] else 'target' if ret >= (0.30 if a in INDEXES else 2 * STOP[a]) else None)
+        why = why or ('60 minutes' if t - o['t'] >= 3600 else
                'end of day' if a in INDEXES and (m >= 915 or (o.get('expiry_today') and m >= 895)) else
                'MCX close' if a in ('crude', 'gold') and m >= 1405 else None)
         if why:
@@ -628,7 +717,8 @@ def track(a, s):
         if not op:
             return
         key = f"{op['k']:g} {op['kind']}"
-        o.update(opt=key, entry=(s.get('_prem') or {}).get(key) or op['prem'], expiry_today=vd.get('expiry_today'))
+        tg, sp = ((vd.get('levels') or {}).get(side) or [None, None])
+        o.update(opt=key, entry=(s.get('_prem') or {}).get(key) or op['prem'], expiry_today=vd.get('expiry_today'), tgt_idx=tg, stp_idx=sp)
     else:
         o['entry'] = s['px']
     track_write(o)

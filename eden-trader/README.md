@@ -30,8 +30,13 @@ Nifty / Sensex CPR Breakout calls on your phone: an Android app with **notificat
   guardrails. At the top of each asset the answer in words: BUY CALL / BUY PUT (BUY / SELL for crude, gold and
   Bitcoin) when 3 of its 5 signals agree net (Nifty / Sensex: heavyweights ahead of the index, the futures basis, the
   futures order book, the futures' OI build-up, price against VWAP) inside the trading windows with options not too
-  dear, with the plan (the 0.65-delta strike, stop -18%, target +30%) and the reasons; otherwise WAIT and why. Each
-  signal is followed on paper to its stop, target or an hour and the screen shows that record; after two losing ones in
+  dear, with the plan and the reasons; otherwise WAIT and why. The **move map** under it (Nifty / Sensex) shows the 4
+  levels above and 4 below price (yesterday's high / low / close, CPR and pivots, the first 15 minutes' range, round
+  numbers, the biggest call / put OI) with their distance and how often price touched a level that far away within the
+  next hour (2023-2026); the plan (the 0.65-delta strike) books at the first level at least 0.15% away, exits if the
+  first level at least 0.1% behind breaks or the option is down 25%, says how often price alone touches the booking
+  level and the exit within the hour, and keeps a small part for the next level if price goes straight through. Each
+  signal is followed on paper to those levels or an hour and the screen shows that record; after two losing ones in
   a row on an asset, none more that day. **Flow alerts** (Settings, off until turned on) send those signals and exits.
   New and untested. Also at /flow (with the key).
 - **Options** (from 21 October 2026): the current expiry's option chain for Nifty and Sensex, live (prices, change,

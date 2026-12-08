@@ -2349,6 +2349,58 @@ recorded chain, up to 30% of the account a trade, stop -18%, target +30%, an hou
   gold-mini lot needs more margin than Rs 50,000). Bitcoin: not replayable from here.
 - One day says little either way; the screen's own record of every signal from 9 December will tell.
 
+## Where price turns, where it runs to (`quant/level_map.py`)
+
+Asked on 8 December 2026: find where big money's move turns or reverses and where it goes, and book at those levels
+rather than at a fixed percentage. Every level type the app draws, 2023 - 2 December 2026, the first touch of each day
+from 09:30 (after price was at least 0.1% away): REJECTED = 0.15% back the way it came before 0.15% through, within an
+hour. 5 random prices a day are the yardstick: what a level "does" only counts if it beats a random price.
+
+| Rejected at the first touch | Nifty 2023-25 | Nifty 2026 | Sensex 2023-25 | Sensex 2026 |
+|---|---|---|---|---|
+| random price (yardstick) | 46% | 45% | 46% | 44% |
+| CPR | 48% | 51% | 50% | 52% |
+| volume lines | 46% | 50% | 50% | 49% |
+| yesterday's close | 47% | 51% | 45% | 45% |
+| yesterday's high | 47% | 48% | 45% | 42% |
+| yesterday's low | 34% | 40% | 41% | 44% |
+| first 15 minutes' high / low | 51% / 46% | 44% / 48% | 47% / 47% | 40% / 45% |
+| R1 / S1 | 47% | 45% | 48% | 41% |
+| round numbers | 43% | 45% | 51% | 47% |
+| OI walls (2025 on; few) | calls 30%, puts 61% | 48%, 42% | 61%, 59% | 42%, 48% |
+
+- No level type turns price clearly more often than a random price does. The CPR is a few points better (48-52%
+  against 44-46%), not enough to trade on its own. Yesterday's low gets broken more often than it holds (34-44%).
+- After a level breaks, price runs a median 0.26-0.30% beyond it within the hour, real level or random price alike.
+
+From any moment (every 5 minutes, 09:30-14:30, up and down), how often price touched a level this far away within the
+next hour. Nifty and Sensex are the same to a point; real levels and random prices are the same too. This is the
+table the Flow screen's move map shows (`alerts/flow.py` `REACH`):
+
+| Distance away | 0.05% | 0.10% | 0.15% | 0.20% | 0.25% | 0.30% | 0.40% | 0.50% | 0.60% |
+|---|---|---|---|---|---|---|---|---|---|
+| 2023-25 | 75% | 53% | 36% | 25% | 17% | 12% | 6% | 3% | 2% |
+| 2026 | 78% | 58% | 43% | 31% | 22% | 16% | 8% | 5% | 2-3% |
+
+A target and an exit together: which one price touched first within the hour (2026, Nifty; Sensex within a point).
+Among the trades that touched either one, the split is close to a coin's: exit distance / both distances.
+
+| Target / exit away | target first | exit first | neither in the hour | of those decided | coin |
+|---|---|---|---|---|---|
+| +0.15% / -0.05% | 23% | 72% | 5% | 25% | 25% |
+| +0.15% / -0.10% | 33% | 52% | 14% | 39% | 40% |
+| +0.20% / -0.10% | 24% | 55% | 21% | 30% | 33% |
+| +0.20% / -0.15% | 27% | 40% | 33% | 40% | 43% |
+| +0.30% / -0.15% | 14% | 42% | 44% | 25% | 33% |
+| +0.40% / -0.20% | 8% | 30% | 62% | 21% | 33% |
+
+- So: levels say WHERE price may go (a map), not WHETHER it will. How far away the next level is decides the odds,
+  not what kind of level it is. A stop 0.05% away is taken by noise 3 times in 4; a target 0.4% away is touched within
+  the hour 1 time in 12.
+- The Flow plan now books at the first level at least 0.15% away, exits if the first level at least 0.1% behind
+  breaks, and shows both distances' odds, so you can see what the signals must beat. If price goes straight through
+  the booking level, book most there and keep a small part for the next level.
+
 ## How to re-check all of this
 
 - `python research/fair_price_backtest.py` downloads the candles and re-runs the Fair Price test.

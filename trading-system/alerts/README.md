@@ -126,10 +126,19 @@ The answer on top (`verdict()`): five votes per asset (Nifty / Sensex: heavyweig
 the futures' order book +/-0.2, the futures' 15-minute OI build-up, price against the day's VWAP; crude / gold: volume
 surge, OI build-up, VWAP, the premium's change, 15-minute momentum; Bitcoin: taker flow, order book, basis, OI, the
 hour's VWAP); net 3+ the same way = BUY CALL / BUY PUT (BUY / SELL), held back outside the windows, with options dear
-(edge under 0.70) or after two losing Flow trades in a row that day. Each one is followed on paper (`track()`: the
-option's price for Nifty / Sensex, -18% / +30%; the price for the others, 1:2; an hour at most) in
-DATA_DIR/flow/signals.jsonl, its record shown on the screen; kind 'flow' events, shown in the app only while "Flow
-alerts" is on (`/api/settings?flow_alerts=1`).
+(edge under 0.70) or after two losing Flow trades in a row that day. Each one is followed on paper (`track()`: for
+Nifty / Sensex out when the index reaches the booking level, goes 0.05% past the level behind, or the option is down
+25%; the price for the others, 1:2; an hour at most) in DATA_DIR/flow/signals.jsonl, its record shown on the screen;
+kind 'flow' events, shown in the app only while "Flow alerts" is on (`/api/settings?flow_alerts=1`).
+The move map (from 8 December 2026; `move_map()`, Nifty / Sensex): the 4 levels above and 4 below price - yesterday's
+high / low / close, the CPR and pivots R1 / S1 / R2 / S2 (the official daily candle), the first 15 minutes' high / low,
+round numbers (Nifty 100s, Sensex 500s), the most call OI above and put OI below; levels within 0.03% count as one -
+each with its distance and how often price touched a level that far away within the next hour from any moment
+(`REACH`, from research/quant/level_map.py: 0.05% away 76%, 0.1% 55%, 0.15% 39%, 0.2% 28%, 0.3% 14%, 0.4% 7%, 0.6% 2%).
+No level type held or turned price better than a random price, so the odds depend on distance only. The plan books at
+the first level at least 0.15% away, exits if the first level at least 0.1% behind breaks (by 0.05%), shows how often
+price alone touches each of the two within the hour, and if price goes straight through, keeps a small part for the
+next level with its exit moved to the booking level (`vd['levels']`, `/api/flow` `map`).
 
 Core calls only (from 3 December 2026; `/api/settings?core_only=1`, the app's Settings switch): each call's alerts (its
 entry, book-half, exit, a skipped signal, a second-chance order, its D paper alert) carry the call's setup (`src`,
