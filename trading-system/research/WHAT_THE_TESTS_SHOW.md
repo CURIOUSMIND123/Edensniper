@@ -2401,6 +2401,47 @@ Among the trades that touched either one, the split is close to a coin's: exit d
   breaks, and shows both distances' odds, so you can see what the signals must beat. If price goes straight through
   the booking level, book most there and keep a small part for the next level.
 
+## The heavy model (`quant/deep_model.py`, `quant/deep_calls.py`)
+
+Asked on 8 December 2026: a heavy-computing model on all the data, to work out the move before big money makes it.
+Every minute 09:30-14:30, January 2023 - 2 December 2026 (about 290,000 minutes an index), about 150 measurements:
+the index's moves over 1-90 minutes, volatility, ranges, candle shapes, the distance to every level, the other index,
+midcap and smallcap, the five heaviest stocks (their moves against the index, volume surges, buy / sell volume
+pressure), NiftyBees volume, the evening OI walls and PCR, days to expiry, time, the previous days. Gradient-boosted
+trees (4 settings tried on 2024 only), extra trees and a neural network, averaged; relearned every month from earlier
+months only, so every reading below is from a month the models had not seen (2024 - 2 December 2026, about 216,000
+minutes an index).
+
+Which comes first within the hour, +0.20% or -0.20%? Of the minutes where one did, the models' side was right:
+
+| Most sure (top % of minutes) | all | 20% | 5% | 1% |
+|---|---|---|---|---|
+| Nifty 2024 / 2025 / 2026 | 52 / 51 / 50% | 52 / 50 / 46% | 53 / 49 / 43% | 53 / 49 / 44% |
+| Sensex 2024 / 2025 / 2026 | 51 / 51 / 49% | 54 / 50 / 46% | 51 / 51 / 44% | 47 / 48 / 44% |
+
+Traded when most sure (top 5%, the threshold from earlier months only, to the barrier or the hour, 0.02% cost):
+Nifty 1,184 trades, 45% won, -3,419 basis points; Sensex 1,246 trades, 48% won, -2,759. Top 2%, 1% and 0.5%: all
+lost. Being more sure made it worse, and by 2026 it was wrong more often than right: what it learnt from the past
+stopped holding.
+
+How far price travels in the next hour can be forecast:
+
+| Tenth of minutes by the forecast | quietest | busiest |
+|---|---|---|
+| Nifty: touched 0.3% either way (2024 / 2025 / 2026) | 9 / 3 / 6% | 63 / 60 / 66% |
+| Sensex: the same | 9 / 4 / 8% | 58 / 57 / 67% |
+
+Correlation with the travel that came: 0.51-0.59 (Nifty), 0.48-0.58 (Sensex); the last hour's range alone as the
+guess: 0.46-0.56. So the heavy model adds a little over the plain guess (2025-2026), and only on how far, not which way.
+
+On the app's own calls (`deep_calls.py`, the calls from 09:30 in unseen months: 202 Nifty, 206 Sensex): calls the
+model agreed with won 51% (both), calls it disagreed with 56-57%; calls in hours it expected to be busy did no better
+than in quiet ones (Nifty 53 / 55 / 54%, Sensex 57 / 50 / 58% by thirds). It does not improve the calls.
+
+- About 150 measurements a minute, three kinds of model, 4 years: the direction of the next hour is not in this data.
+  The earlier, smaller model (26 measurements, 51-52%) said the same.
+- The size of the next hour's move is (volatility comes in clusters), but knowing it did not make the calls better.
+
 ## How to re-check all of this
 
 - `python research/fair_price_backtest.py` downloads the candles and re-runs the Fair Price test.
