@@ -2442,6 +2442,50 @@ than in quiet ones (Nifty 53 / 55 / 54%, Sensex 57 / 50 / 58% by thirds). It doe
   The earlier, smaller model (26 measurements, 51-52%) said the same.
 - The size of the next hour's move is (volatility comes in clusters), but knowing it did not make the calls better.
 
+## Option sellers' math: expiry pin, the real value of an option, selling premium (8 December 2026)
+
+Asked: levels from how option sellers / market makers trap retail buyers, the real value of an option, the right buy
+and the right booking. (Stop hunts and traps themselves were tested before: 1,820 trap setups, sweeps, the A+ setup,
+the seller box - see above; only the sweep of yesterday's high / low held up, small, in the app as an option.)
+
+**Expiry-day pin** (`quant/expiry_pin.py`; 101 expiries an index, January 2025 - 2 December 2026, the exchanges' OI
+the evening before): from 11:00 / 12:00 / 13:00 / 14:00 to 15:25, price ended closer to MAX PAIN 42-44% of the time
+(Nifty) and 38-48% (Sensex), to the strike with the most OI 49-54% / 41-54%, to a random strike 39-48% / 38-50%.
+Trading toward max pain lost in 13 of 16 versions. No pull.
+
+**The real value of an option** (`quant/option_value.py`; the chains recorded every minute, 32 days 21 October - 7
+December 2026, every 5 minutes 09:30-14:30):
+
+| | Nifty | Sensex |
+|---|---|---|
+| implied volatility / real (last hour), median | 16.1% / 9.4% | 19.7% / 9.2% |
+| move the options were priced for, an hour (1 sd) / real (1 sd) | 101 / 49 pts | 396 / 163 pts |
+| at-the-money straddle after 60 minutes, median (gained) | -1.6% (34%) | -1.3% (37%) |
+| the same on expiry day | -6.5% | -8.3% |
+| 30 minutes with the index flat (within 0.05%): straddle | -1.7% to -1.8% | -1.1% to -1.8% |
+| in-the-money (0.65 delta) option, index 0.15%+ the right way in 30 min | call +22%, put +20% (median) | call +21%, put +20% |
+| the same option, index flat for 30 min | -0.9% / -1.1% | -0.7% / -1.4% |
+
+- Options were priced for about twice the movement that came (part of it is the overnight gap, which intraday
+  movement leaves out), so buying both sides loses steadily: that is the sellers' income.
+- Real movement against implied ("cheap" or "dear") did not pick better moments to buy: the straddle did the same in
+  each third.
+- The right buy for a direction is the in-the-money option: time costs it about 1% in 30 quiet minutes, the right
+  move pays about 20%. All the money is in being right about the direction.
+
+**Selling premium** (`quant/seller_test.py`; sold at the exchange's close the evening before expiry, settled at
+expiry; costs 6 / 20 points; 101 expiries an index):
+
+| | Nifty (lot 65) | Sensex (lot 20) |
+|---|---|---|
+| short straddle, unlimited risk | won 67%, +1,757 pts (Rs +1,14,205 a lot), worst -445 (Rs -28,925), worst run Rs -39,130; 2026 +482 | won 66%, +5,820 pts (Rs +1,16,402), worst -1,813 (Rs -36,260), worst run Rs -75,140; 2026 +1,879 |
+| iron fly (capped loss, fits Rs 50,000) | lost at all three widths (+/-100: -747, +/-200: -424, +/-300: -140 pts) | +/-300: -1,280; +/-600: +470; +/-1000: +1,202 pts (worst run -3,036 = Rs -60,720) |
+| the same, two evenings before | straddle +1,843 (2026 +51); iron flies lost | straddle +322 (2026 -2,013); iron flies lost -2,917 to -4,729 |
+
+- Selling does earn, but only naked: a lakh or two of margin a lot and single days losing Rs 29,000-36,000.
+- Bought protection costs more than the edge it keeps: the iron flies a Rs 50,000 account can carry lost on Nifty, and
+  on Sensex only the widest made a little, with a Rs 60,000 losing run.
+
 ## How to re-check all of this
 
 - `python research/fair_price_backtest.py` downloads the candles and re-runs the Fair Price test.
