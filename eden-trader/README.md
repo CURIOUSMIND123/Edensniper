@@ -36,8 +36,10 @@ Nifty / Sensex CPR Breakout calls on your phone: an Android app with **notificat
   next hour (2023-2026); the plan (the 0.65-delta strike) books at the first level at least 0.15% away, exits if the
   first level at least 0.1% behind breaks or the option is down 25%, says how often price alone touches the booking
   level and the exit within the hour, and keeps a small part for the next level if price goes straight through. Each
-  signal is followed on paper to those levels or an hour and the screen shows that record; after two losing ones in
-  a row on an asset, none more that day. **Flow alerts** (Settings, off until turned on) send those signals and exits.
+  signal is followed on paper and the screen shows that record. From 14 December 2026 Nifty / Sensex follow the **day
+  plan** instead: zones from the last 5 days (volume, supply / demand, levels, OI walls) and break / trap scenarios
+  fixed at 09:30, renewed only after a trade ends; every paper trade listed with its index points, option prices and
+  rupees a lot; no stop after two losses. **Flow alerts** (Settings, off until turned on) send those signals and exits.
   New and untested. Also at /flow (with the key).
 - **Options** (from 21 October 2026): the current expiry's option chain for Nifty and Sensex, live (prices, change,
   open interest and its change; the at-the-money strike in blue, the index price as an orange line, in-the-money

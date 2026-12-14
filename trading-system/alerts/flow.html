@@ -52,12 +52,25 @@ details li{margin:4px 0}
 #map .odds{display:inline-block;min-width:34px;text-align:center;border-radius:4px;padding:0 4px;font-weight:700;font-size:11px;color:#fff}
 #map small{color:#787b86}
 #err{color:#f23645;padding:0 10px}
+#plan{margin:8px 10px;border:1px solid #2962ff;border-radius:8px;padding:8px 10px;font-size:13px}
+#plan h4{margin:0 0 6px;font-size:14px}
+#plan .sc{padding:6px 0;border-bottom:1px solid #f0f3fa}#plan .sc b.u{color:#089981}#plan .sc b.d{color:#f23645}
+#plan .z{display:grid;grid-template-columns:auto 1fr;gap:2px 8px;font-size:12px;margin-top:6px}
+#plan .z .here{font-weight:700;color:#2962ff}#plan .z .px{font-variant-numeric:tabular-nums;white-space:nowrap}
+#plan .star{color:#e8a317}
+#plan table,#record table{width:100%;border-collapse:collapse;margin-top:6px}
+#plan td,#plan th,#record td,#record th{font-size:11px;padding:3px 2px;text-align:left;border-bottom:1px solid #f0f3fa;white-space:nowrap}
+#plan small,#record small{color:#787b86}
+#live{margin:6px 10px 0;font-size:12px;color:#787b86}
+.tw{overflow-x:auto}
 </style></head><body>
 <div id="bar"><button data-a="nifty">NIFTY</button><button data-a="sensex">SENSEX</button><button data-a="crude">CRUDE</button>
 <button data-a="gold">GOLD</button><button data-a="btc">BTC</button><span id="at"></span></div>
 <div id="head"></div>
 <div id="verdict"><div class="act">...</div></div>
 <div id="risk"></div>
+<div id="plan" hidden></div>
+<div id="live"></div>
 <ul id="why"></ul>
 <div id="gates"></div>
 <div id="map" hidden></div>
@@ -73,11 +86,11 @@ details li{margin:4px 0}
 <details><summary>Guardrails for buying options</summary><ul>
 <li><b>Strike:</b> buy in-the-money options near 0.60-0.72 delta (shown above for Nifty / Sensex), not cheap far-OTM ones that lose their time value in any pause.</li>
 <li><b>Size:</b> at most 25-30% of the account in one trade; a stop near -18% of the premium; fix the rupee loss you accept first, then the quantity.</li>
-<li><b>Day stop:</b> stop for the day after 2 losses in a row or -10% of the account. One attempt per level.</li>
+<li><b>Account:</b> decide the rupee loss you accept for the day before the open.</li>
 <li><b>Windows:</b> 9:25-11:15 and 13:45-14:50; stand aside in the 11:15-13:45 chop; on expiry day close 0DTE options by 14:55.</li>
 <li><b>Events</b> (RBI, Fed, big results): about 75% in the main in-the-money leg and 25% in a cheap opposite option as a hedge.</li>
 </ul></details>
-<div id="foot">How it decides: five signals each vote up, down or nothing (Nifty / Sensex: heavyweights ahead of the index, the futures basis, the futures order book, futures OI build-up, price against VWAP); 3 or more net the same way = a trade, inside the windows and with options not too dear. New and untested: its own record above (every signal followed to its stop, target or an hour, on paper) shows whether it works - watch it before trading it. The server also records every reading each minute from 8 December 2026. GEX assumes dealers are long the calls and short the puts; implied volatility is worked out from the option prices; Nifty / Sensex weights of the 10 heavyweights are approximate.</div>
+<div id="foot">Nifty / Sensex trade from the day plan: zones from the last 5 sessions (volume profile with NIFTYBEES volume, fresh supply / demand, yesterday, CPR, the first 15 minutes, the OI walls), scenarios fixed at 09:30 and renewed only after a trade ends. The five live signals below them are information only. Crude, gold and Bitcoin: five signals each vote up, down or nothing (Nifty / Sensex: heavyweights ahead of the index, the futures basis, the futures order book, futures OI build-up, price against VWAP); 3 or more net the same way = a trade, inside the windows and with options not too dear. New and untested: its own record above (every signal followed to its stop, target or an hour, on paper) shows whether it works - watch it before trading it. The server also records every reading each minute from 8 December 2026. GEX assumes dealers are long the calls and short the puts; implied volatility is worked out from the option prices; Nifty / Sensex weights of the 10 heavyweights are approximate.</div>
 <script>
 const $ = (id) => document.getElementById(id);
 const PV = '%PAGEVER%';
@@ -107,8 +120,29 @@ function render() {
   $('why').innerHTML = (V.why || []).map((w) => `<li><span class="${w.v > 0 ? 'u' : 'd'}">${w.v > 0 ? '&#9650;' : '&#9660;'}</span> ${esc(w.t)}</li>`).join('') ||
     '<li class="mut">no signal is pointing either way right now</li>';
   $('gates').textContent = V.action === 'WAIT' && V.gates && V.gates.length ? 'Not now: ' + V.gates.join('; ') : '';
+  $('live').textContent = V.live || '';
+  const PL = A.plan, pe = $('plan');
+  pe.hidden = !PL;
+  if (PL && PL.error) pe.innerHTML = '<b>Day plan:</b> ' + esc(PL.error);
+  else if (PL) {
+    const f0 = (x) => fmt(x, 0);
+    let h = `<h4>Day plan ${PL.final ? '(fixed at ' + esc(PL.built) + ')' : '(preview; fixed at 09:30)'}</h4>`;
+    if (PL.open) h += `<div class="sc"><b class="${PL.open.action === 'BUY CALL' ? 'u' : 'd'}">${esc(PL.open.action)} - ${esc(PL.open.kind)} running</b> since ${esc(PL.open.at)} at ${f0(PL.open.px)}: ` +
+      `target <b>${f0(PL.open.target)}</b>, exit <b>${f0(PL.open.stop)}</b>, now <b>${PL.open.now_pts >= 0 ? '+' : ''}${PL.open.now_pts}</b> pts</div>`;
+    else h += (PL.scenarios || []).map((x) => `<div class="sc"><b class="${x.action === 'BUY CALL' ? 'u' : 'd'}">${esc(x.name)} &rarr; ${esc(x.action)}</b> if ${esc(x.trigger)}` +
+      ` <small>(${f0(x.away)} pts from here)</small><br>target <b>${f0(x.target)}</b> <small>${esc(x.target_tags.join(' + '))}</small> &middot; ${x.pts} pts` +
+      ` &middot; exit ${esc(x.stop)}${x.risk ? ' <small>(' + x.risk + ' pts risk)</small>' : ''}</div>`).join('') || '<div class="sc">no scenario: no zone close enough on one side</div>';
+    const zs = (PL.zones || []).slice().reverse();
+    h += '<div class="z">' + zs.map((z) => `<span class="px ${z.where === 'here' ? 'here' : ''}">${f0(z.lo)}${z.hi - z.lo >= 1 ? '-' + f0(z.hi) : ''}</span>` +
+      `<span class="${z.where === 'here' ? 'here' : ''}">${'<span class="star">&#9733;</span>'.repeat(Math.min(z.score, 3))} ${esc(z.tags.join(' + '))}${z.where === 'here' ? ' &larr; price' : ''}</span>`).join('') + '</div>';
+    if (PL.trades && PL.trades.length) h += '<div class="tw"><table><tr><th>in</th><th>out</th><th>scenario</th><th>index</th><th>pts</th><th>why</th></tr>' +
+      PL.trades.map((t) => `<tr><td>${esc(t.at)}</td><td>${esc(t.out)}</td><td>${esc(t.action)} ${esc(t.kind)}</td><td>${f0(t.px)} &rarr; ${f0(t.px_out)}</td>` +
+        `<td class="${t.pts > 0 ? 'up' : 'dn'}">${t.pts > 0 ? '+' : ''}${fmt(t.pts, 1)}</td><td>${esc(t.why)}</td></tr>`).join('') + '</table></div>';
+    h += `<small>Zones within 1.2% of price, strongest first by stars (how many kinds meet there). ${esc(PL.tested)}. Paper until its own record says otherwise.</small>`;
+    pe.innerHTML = h;
+  }
   const M = A.map, mp = $('map');
-  mp.hidden = !(M && (M.above.length || M.below.length));
+  mp.hidden = !(M && (M.above.length || M.below.length)) || !!(PL && !PL.error);
   if (!mp.hidden) {
     const col = (o) => o >= 60 ? '#089981' : o >= 30 ? '#e8a317' : '#b2b5be';
     const lv = (x, up) => `<div class="lv"><span class="odds" style="background:${col(x.odds)}">${x.odds}%</span> <b>${fmt(x.px, 0)}</b> ${esc(x.name)}` +
@@ -125,12 +159,20 @@ function render() {
   const T = A.track || {};
   const ot = $('openTrade');
   ot.hidden = !T.open;
-  if (T.open) ot.innerHTML = `<b>Flow trade open since ${esc(T.open.at)}:</b> ${esc(T.open.action)} ${esc(T.open.opt || '')} from ${fmt(T.open.entry)}<br><span class="mut">${esc(T.open.plan || '')}</span>`;
+  if (T.open) ot.innerHTML = `<b>Paper trade open since ${esc(T.open.at)}:</b> ${esc(T.open.action)} ${esc(T.open.opt || '')}${T.open.kind ? ' (' + esc(T.open.kind) + ')' : ''}` +
+    ` option ${fmt(T.open.entry)}${T.open.cur != null ? ' &rarr; ' + fmt(T.open.cur) + ' now' : ''}${T.open.px ? ', index from ' + fmt(T.open.px) : ''}`;
   const st = T.stats || {n: 0}, al = T.all || {n: 0};
-  $('record').innerHTML = st.n ? `<b>This signal's own record (paper):</b> ${st.n} trade${st.n > 1 ? 's' : ''} since ${esc(st.since)}, ${st.won} won, ` +
-      `average ${st.avg >= 0 ? '+' : ''}${st.avg}% a trade` + (al.n > st.n ? ` &middot; all assets: ${al.n} trades, ${al.won} won, average ${al.avg >= 0 ? '+' : ''}${al.avg}%` : '') +
-      '<table>' + st.last.map((r) => `<tr><td>${esc(r[0])}</td><td>${esc(r[1])}</td><td>${esc(r[2])}</td><td class="${r[3] > 0 ? 'up' : 'dn'}">${r[3] > 0 ? '+' : ''}${r[3]}%</td></tr>`).join('') + '</table>'
-    : `<b>This signal's own record:</b> no trades yet - every signal is followed on paper to its stop, target or an hour, and scored here. Watch it before trading it.`;
+  const sg = (x, d) => x == null ? '-' : (x > 0 ? '+' : '') + fmt(x, d);
+  $('record').innerHTML = st.n ? `<b>Paper record:</b> ${st.n} trade${st.n > 1 ? 's' : ''} since ${esc(st.since)}, ${st.won} won, ` +
+      `average ${sg(st.avg, 1)}% on the option` + (st.pts ? `, index ${sg(st.pts, 0)} pts` : '') + (st.rs ? `, Rs ${sg(st.rs, 0)} a lot` : '') +
+      (al.n > st.n ? ` &middot; all assets: ${al.n} trades, ${al.won} won` : '') +
+      '<div class="tw"><table><tr><th>in</th><th>out</th><th>trade</th><th>index</th><th>pts</th><th>option</th><th>%</th><th>Rs/lot</th><th>why</th></tr>' +
+      st.last.map((r) => Array.isArray(r) ? `<tr><td>${esc(r[0])}</td><td></td><td>${esc(r[1])}</td><td></td><td></td><td></td><td class="${r[3] > 0 ? 'up' : 'dn'}">${sg(r[3], 1)}</td><td></td><td>${esc(r[2])}</td></tr>` :
+        `<tr><td>${esc(r.at)}</td><td>${esc(r.out)}</td><td>${esc(r.what)}${r.kind ? '<br><small>' + esc(r.kind) + '</small>' : ''}</td>` +
+        `<td>${r.px != null ? fmt(r.px, 0) : '-'}${r.idx_out != null ? ' &rarr; ' + fmt(r.idx_out, 0) : ''}</td><td class="${r.pts > 0 ? 'up' : 'dn'}">${sg(r.pts, 1)}</td>` +
+        `<td>${r.entry != null ? fmt(r.entry) : '-'} &rarr; ${r.px_out != null ? fmt(r.px_out) : '-'}</td><td class="${r.ret > 0 ? 'up' : 'dn'}">${sg(r.ret, 1)}</td>` +
+        `<td class="${r.rs > 0 ? 'up' : 'dn'}">${sg(r.rs, 0)}</td><td>${esc(r.why || '')}</td></tr>`).join('') + '</table></div>'
+    : `<b>Paper record:</b> no trades yet - every trade is followed on paper and listed here with its points and rupees.`;
   $('err').textContent = A.error ? 'last update failed: ' + A.error : '';
   if (V.action === 'WAIT' && A.active === false && !V.gates.length) $('gates').textContent = 'Not now: ' + (A.session || '');
   $('at').textContent = 'updated ' + (A.at || '');

@@ -126,10 +126,17 @@ The answer on top (`verdict()`): five votes per asset (Nifty / Sensex: heavyweig
 the futures' order book +/-0.2, the futures' 15-minute OI build-up, price against the day's VWAP; crude / gold: volume
 surge, OI build-up, VWAP, the premium's change, 15-minute momentum; Bitcoin: taker flow, order book, basis, OI, the
 hour's VWAP); net 3+ the same way = BUY CALL / BUY PUT (BUY / SELL), held back outside the windows, with options dear
-(edge under 0.70) or after two losing Flow trades in a row that day. Each one is followed on paper (`track()`: for
+(edge under 0.70). Each one is followed on paper (`track()`: for
 Nifty / Sensex out when the index reaches the booking level, goes 0.05% past the level behind, or the option is down
 25%; the price for the others, 1:2; an hour at most) in DATA_DIR/flow/signals.jsonl, its record shown on the screen;
 kind 'flow' events, shown in the app only while "Flow alerts" is on (`/api/settings?flow_alerts=1`).
+The day plan (from 14 December 2026; `dayplan.py`, `plan_update()` / `plan_view()` / `track_plan()`): Nifty / Sensex
+trades no longer follow the five votes minute by minute (they are shown as information). At 09:30 the zones are built
+once from the 5 sessions before (a volume profile with NIFTYBEES volume, fresh supply / demand, yesterday, the CPR, the
+first 15 minutes, the live OI walls) and four scenarios fixed: BREAK UP / DOWN and TRAP UP / DOWN; each closed minute is
+fed to them, a paper trade opens when one triggers and closes at its target, its exit level or 15:15, and the
+scenarios are renewed only then. After a restart the day is replayed from 09:15 (same result). The record keeps the
+index's points, the option's prices and the rupees a lot. The old two-losses-and-done-for-the-day lock is gone.
 The move map (from 8 December 2026; `move_map()`, Nifty / Sensex): the 4 levels above and 4 below price - yesterday's
 high / low / close, the CPR and pivots R1 / S1 / R2 / S2 (the official daily candle), the first 15 minutes' high / low,
 round numbers (Nifty 100s, Sensex 500s), the most call OI above and put OI below; levels within 0.03% count as one -

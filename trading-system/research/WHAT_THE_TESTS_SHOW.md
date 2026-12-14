@@ -2486,6 +2486,28 @@ expiry; costs 6 / 20 points; 101 expiries an index):
 - Bought protection costs more than the edge it keeps: the iron flies a Rs 50,000 account can carry lost on Nifty, and
   on Sensex only the widest made a little, with a Rs 60,000 losing run.
 
+## The day plan: zones from all the data, scenarios fixed for the day (`quant/dayplan_test.py`, `alerts/dayplan.py`)
+
+Asked on 14 December 2026: not calls changing every minute, but one plan from all the data consolidated - volume,
+liquidity, supply zones - with the scenarios. Zones from the 5 sessions before (a volume profile with NIFTYBEES volume:
+POC, value area, heavy-volume peaks; fresh supply / demand: a 15-minute candle price left by 0.35%+ on above-normal
+volume and never came back to), yesterday's high / low / close, the CPR, the first 15 minutes, the OI walls of the
+evening before; zones within 0.05% merged. Scenarios fixed at 09:30, renewed only after a trade ends: BREAK UP / DOWN
+(a 5-minute close beyond the nearest zone, target the next zone, out back inside it) and TRAP UP / DOWN (price pokes
+beyond the zone and a 5-minute candle closes back inside: the other way, to the zone opposite). 8 January 2025 -
+2 December 2026, 0.65-delta option, costs Nifty 2 / Sensex 6 option points, 1 lot:
+
+| | trades | won | Rs a lot | 2025 | 2026 | worst run |
+|---|---|---|---|---|---|---|
+| Nifty, all four | 1,064 | 50% | +83,698 | -27,333 | +1,11,031 | -63,032 |
+| Nifty, breaks only | 949 | 49% | +91,977 | -3,789 | +95,766 | -45,666 |
+| Sensex, all four | 1,037 | 49% | +18,079 | -15,597 | +33,676 | -71,060 |
+| Sensex, breaks only | 927 | 46% | -51,522 | -43,391 | -8,130 | -1,32,659 |
+| traps only (Nifty / Sensex) | 31 / 16 | 19% / 25% | -22,554 / -7,314 | | | |
+
+- Not money every year: Nifty made it in 2026 only, Sensex hardly. Traps are rare and lost. It runs on the Flow
+  screen as the Nifty / Sensex plan, on paper, with these numbers beside it.
+
 ## How to re-check all of this
 
 - `python research/fair_price_backtest.py` downloads the candles and re-runs the Fair Price test.
