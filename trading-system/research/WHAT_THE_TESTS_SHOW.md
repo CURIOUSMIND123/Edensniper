@@ -2508,6 +2508,25 @@ beyond the zone and a 5-minute candle closes back inside: the other way, to the 
 - Not money every year: Nifty made it in 2026 only, Sensex hardly. Traps are rare and lost. It runs on the Flow
   screen as the Nifty / Sensex plan, on paper, with these numbers beside it.
 
+## Reversals at the zones, against random zones (`quant/zone_reversals.py`, 14 December 2026)
+
+Asked: why 50%, where do reversals happen, how far does price go when it breaks. Every day-plan zone's first touch from
+09:30, 8 January 2025 - 2 December 2026 (0.15% back = reversed, 0.15% beyond the far edge = broke), and the same zones
+moved to a random price nearby (same width) as the yardstick:
+
+| | Nifty real / random | Sensex real / random |
+|---|---|---|
+| all zones: reversed | 62% / 63% | 62% / 62% |
+| narrow (under 0.06%) | 57% / 54% | 50% / 52% |
+| wide (0.15% and more) | 82% / 83% | 85% / 81% |
+| 3+ kinds meeting (as scored) | 75% / 78% (random given the same score) | 82% / 76% |
+| after a reversal, went (median / 1 in 4) | 67 / 96+ pts | 223 / 302+ pts |
+| after a break, ran (median / 1 in 4) | 66 / 94+ pts | 216 / 329+ pts |
+
+- The high reversal rates of strong, supply / demand and CPR zones come from their width (a wide zone has to be
+  crossed whole to count as broken), not from the zone: random zones of the same width "reverse" as often.
+- After a reversal and after a break price went the same distance. The touch itself does not say which it will be.
+
 ## How to re-check all of this
 
 - `python research/fair_price_backtest.py` downloads the candles and re-runs the Fair Price test.
