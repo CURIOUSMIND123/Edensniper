@@ -1,0 +1,69 @@
+{
+  "skills": {
+    "animate": {
+      "commit": "82d613b20ae1ef6e8c1951232d8f8edabf784f95",
+      "computedHash": "5aaabe90aed10d2d3b0863e55aa97771454848e14ec9b6963923332facb06f5f",
+      "installMode": "copy",
+      "skillPath": "skills/animate/SKILL.md",
+      "source": "emilkowalski/skills",
+      "sourceType": "github"
+    },
+    "antislop-ui": {
+      "commit": "0989b09c5a56062991f3e805f66de25aaa4f2859",
+      "computedHash": "ccf43c7809017112bbeefad6a55fcf0d990e7d9bd7a820a1c59c47d1f07f42a1",
+      "installMode": "copy",
+      "skillPath": "skills/antislop-ui/SKILL.md",
+      "source": "miqdadbadjuber/anti-slop",
+      "sourceType": "github"
+    },
+    "frontend-design": {
+      "commit": "719bc4d770751e89b8937629f83a2f87bcdef070",
+      "computedHash": "83485963700bcf11d5bf78118facb301676b69d918fee2e45a95e7f1a2840f6c",
+      "installMode": "copy",
+      "skillPath": "skills/frontend-design/SKILL.md",
+      "source": "anthropics/skills",
+      "sourceType": "github"
+    },
+    "impeccable": {
+      "commit": "3c761b60f7ef4c27c8254692b7138b63ff9a90df",
+      "computedHash": "f34f224228e2b70c9d32ea14a2ccf90363811e55936fe1f43e7b6d81b966023e",
+      "installMode": "copy",
+      "skillPath": ".agents/skills/impeccable/SKILL.md",
+      "source": "pbakaus/impeccable",
+      "sourceType": "github"
+    },
+    "interface-design": {
+      "commit": "2f9be3206855bcb2d1d0af262c8bae25cba6658d",
+      "computedHash": "1491bb966a2c289550e0d6eb25c19b0570ead479240f6b2ba5766d94599ea744",
+      "installMode": "copy",
+      "skillPath": ".claude/skills/interface-design/SKILL.md",
+      "source": "dammyjay93/interface-design",
+      "sourceType": "github"
+    },
+    "karpathy-guidelines": {
+      "commit": "2c606141936f1eeef17fa3043a72095b4765b9c2",
+      "computedHash": "e64131803b0a34b8c39afc11338a74f8305cf8f69f750620bdf6cb38f6865c52",
+      "installMode": "copy",
+      "skillPath": "skills/karpathy-guidelines/SKILL.md",
+      "source": "multica-ai/andrej-karpathy-skills",
+      "sourceType": "github"
+    },
+    "taste-color": {
+      "commit": "c4a6bff0871eb4b15371b0e7d2751628b0ed4608",
+      "computedHash": "79d50ad0f2c79fd9b3a798acb033a551323faa39cab4cb96071c25fd6a7331b0",
+      "installMode": "copy",
+      "skillPath": "skills/taste-color/SKILL.md",
+      "source": "madebymustafa/design-taste",
+      "sourceType": "github"
+    },
+    "vibe-security": {
+      "commit": "850938f20f6915e7c3688d85c0a838f7909c87bb",
+      "computedHash": "5b97d82695be9f7b16f58c2b1956742d52735e541c00baef3e159a44c445da48",
+      "installMode": "copy",
+      "skillPath": "vibe-security/SKILL.md",
+      "source": "raroque/vibe-security-skill",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}
