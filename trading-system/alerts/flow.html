@@ -34,12 +34,9 @@ details li{margin:4px 0}
 #verdict.up{background:#089981;color:#fff}#verdict.dn{background:#f23645;color:#fff}
 #verdict .act{font-size:28px;font-weight:800;letter-spacing:-.01em;line-height:1.1}
 #verdict .hl{margin-top:4px;font-size:14px;font-weight:600}
-#verdict .pl{margin-top:8px;font-size:14px;background:rgba(255,255,255,.18);border-radius:6px;padding:6px 8px}
 #why{margin:6px 10px;padding:0;list-style:none}
 #why li{padding:4px 0;font-size:14px;border-bottom:1px solid #f0f3fa}
 #why .u{color:#089981;font-weight:700}#why .d{color:#f23645;font-weight:700}
-#gates{margin:4px 10px;color:#787b86;font-size:13px}
-#openTrade{margin:6px 10px;padding:8px 10px;border:1px dashed #2962ff;border-radius:8px;font-size:13px}
 #record{margin:8px 10px;padding:8px 10px;border-radius:8px;background:#f8f9fb;font-size:13px}
 #record table{width:100%;margin:6px 0 0}#record td{font-size:12px;padding:3px 2px}#record td:first-child{width:auto}
 #risk{margin:0 10px;font-size:12px}
@@ -52,16 +49,19 @@ details li{margin:4px 0}
 #map .odds{display:inline-block;min-width:34px;text-align:center;border-radius:4px;padding:0 4px;font-weight:700;font-size:11px;color:#fff}
 #map small{color:#787b86}
 #err{color:#f23645;padding:0 10px}
-#plan{margin:8px 10px;border:1px solid #2962ff;border-radius:8px;padding:8px 10px;font-size:13px}
-#plan h4{margin:0 0 6px;font-size:14px}
-#plan .sc{padding:6px 0;border-bottom:1px solid #f0f3fa}#plan .sc b.u{color:#089981}#plan .sc b.d{color:#f23645}
-#plan .z{display:grid;grid-template-columns:auto 1fr;gap:2px 8px;font-size:12px;margin-top:6px}
-#plan .z .here{font-weight:700;color:#2962ff}#plan .z .px{font-variant-numeric:tabular-nums;white-space:nowrap}
-#plan .star{color:#e8a317}
-#plan table,#record table{width:100%;border-collapse:collapse;margin-top:6px}
-#plan td,#plan th,#record td,#record th{font-size:11px;padding:3px 2px;text-align:left;border-bottom:1px solid #f0f3fa;white-space:nowrap}
-#plan small,#record small{color:#787b86}
-#live{margin:6px 10px 0;font-size:12px;color:#787b86}
+#call{margin:8px 10px;border:1px solid #e0e3eb;border-radius:10px;padding:10px 12px}
+#call .run{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 10px}
+#call .big{font-size:34px;font-weight:800;line-height:1.1;font-variant-numeric:tabular-nums}
+#call .g{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0 0}
+#call .g div{min-width:0}#call .g small{display:block;color:#5d606b;font-size:12px}
+#call .g b{font-size:15px;font-variant-numeric:tabular-nums}
+#call p{margin:10px 0 0;font-size:13px;line-height:1.45}
+.tag{display:inline-block;border-radius:4px;padding:1px 7px;font-weight:700;font-size:12px;background:#eceff5;color:#131722}
+.tag.STRONG{background:#067a64;color:#fff}.tag.WEAK{background:#fdecee;color:#b71c2c}
+#booked{margin:8px 10px;border-radius:8px;padding:8px 12px;background:#f8f9fb;font-size:13px;line-height:1.5}
+#record table{width:100%;border-collapse:collapse;margin-top:6px}
+#record td,#record th{font-size:12px;padding:4px 6px 4px 0;text-align:left;border-bottom:1px solid #e9ecf2;white-space:nowrap}
+#record small{color:#5d606b}
 .tw{overflow-x:auto}
 </style></head><body>
 <div id="bar"><button data-a="nifty">NIFTY</button><button data-a="sensex">SENSEX</button><button data-a="crude">CRUDE</button>
@@ -69,28 +69,26 @@ details li{margin:4px 0}
 <div id="head"></div>
 <div id="verdict"><div class="act">...</div></div>
 <div id="risk"></div>
-<div id="plan" hidden></div>
-<div id="live"></div>
-<ul id="why"></ul>
-<div id="gates"></div>
-<div id="map" hidden></div>
-<div id="openTrade" hidden></div>
+<div id="call"></div>
+<div id="booked" hidden></div>
 <div id="record"></div>
 <div id="err"></div>
-<details id="details"><summary>Details (the numbers behind it)</summary>
+<details id="levels"><summary>Levels around price</summary><div id="map"></div></details>
+<details id="details"><summary>Live measures (information only, not calls)</summary>
+<ul id="why"></ul>
 <div id="regime">loading...</div>
 <div id="read"></div>
 <div id="cards"></div>
 <table id="extra"></table>
 </details>
-<details><summary>Guardrails for buying options</summary><ul>
-<li><b>Strike:</b> buy in-the-money options near 0.60-0.72 delta (shown above for Nifty / Sensex), not cheap far-OTM ones that lose their time value in any pause.</li>
-<li><b>Size:</b> at most 25-30% of the account in one trade; a stop near -18% of the premium; fix the rupee loss you accept first, then the quantity.</li>
-<li><b>Account:</b> decide the rupee loss you accept for the day before the open.</li>
-<li><b>Windows:</b> 9:25-11:15 and 13:45-14:50; stand aside in the 11:15-13:45 chop; on expiry day close 0DTE options by 14:55.</li>
-<li><b>Events</b> (RBI, Fed, big results): about 75% in the main in-the-money leg and 25% in a cheap opposite option as a hedge.</li>
+<details><summary>How to use the call</summary><ul>
+<li><b>One call, held.</b> Enter when it opens, put the SL in, then leave it. Out only when the SL trades, the push is over, the bias turns, or 15:15 (Nifty / Sensex).</li>
+<li><b>No early booking.</b> In the test, booking every call at +0.2% won more often (55%) and lost money. The best tenth of the calls made more than the whole profit.</li>
+<li><b>Expect more losses than wins:</b> about 4 of 10 calls win, but a win is twice a loss. Ten small losses in a row have happened.</li>
+<li><b>STRONG</b> calls (a quarter of them) made most of the profit: the 5 biggest stocks were trading heavier than usual, and the opening minute had not already jumped that way. WEAK calls made about nothing.</li>
+<li><b>Size:</b> work out the rupees lost at the SL first, then the quantity. The worst run in the test was Rs 62,000 on one Nifty lot.</li>
 </ul></details>
-<div id="foot">Nifty / Sensex trade from the day plan: zones from the last 5 sessions (volume profile with NIFTYBEES volume, fresh supply / demand, yesterday, CPR, the first 15 minutes, the OI walls), scenarios fixed at 09:30 and renewed only after a trade ends. The five live signals below them are information only. Crude, gold and Bitcoin: five signals each vote up, down or nothing (Nifty / Sensex: heavyweights ahead of the index, the futures basis, the futures order book, futures OI build-up, price against VWAP); 3 or more net the same way = a trade, inside the windows and with options not too dear. New and untested: its own record above (every signal followed to its stop, target or an hour, on paper) shows whether it works - watch it before trading it. The server also records every reading each minute from 8 December 2026. GEX assumes dealers are long the calls and short the puts; implied volatility is worked out from the option prices; Nifty / Sensex weights of the 10 heavyweights are approximate.</div>
+<div id="foot">Nifty / Sensex: a push is price further from the open than 1.25 times its normal distance at that minute (last 14 days), looked at every 30 minutes; SL 0.30%. Bitcoin, crude and gold: the 50, 100 and 200-bar averages agree; the SL follows them. The paper record starts on 24 December 2026. The server records every live measure each minute. GEX assumes dealers are long the calls and short the puts; stock weights are approximate.</div>
 <script>
 const $ = (id) => document.getElementById(id);
 const PV = '%PAGEVER%';
@@ -112,69 +110,56 @@ function render() {
   const A = D[asset];
   if (R) $('risk').innerHTML = R.risk_off ? `<span class="risk">${esc(R.note)}</span>` : '';
   if (!A || !A.cards) { $('head').innerHTML = ''; $('cards').innerHTML = ''; $('extra').innerHTML = ''; $('read').textContent = 'no data yet'; $('err').textContent = A && A.error ? A.error : ''; return; }
-  const V = A.verdict || {action: 'WAIT', tone: 'flat', headline: '', why: [], gates: []};
+  const V = A.verdict || {action: 'WAIT', tone: 'flat', headline: '', why: []}, B = A.brain || {closed: []}, C = B.open;
+  const cls = (x) => x > 0 ? 'up' : x < 0 ? 'dn' : '';
+  const sg = (x, d) => x == null ? '-' : (x > 0 ? '+' : '') + fmt(x, d);
   const vb = $('verdict');
   vb.className = V.tone === 'up' ? 'up' : V.tone === 'dn' ? 'dn' : '';
-  vb.innerHTML = `<div class="act">${esc(V.action)}</div><div class="hl">${esc(V.headline)}</div>` +
-    (V.plan ? `<div class="pl"><b>Plan:</b> ${esc(V.plan)}${V.hold ? '<br>' + esc(V.hold) : ''}</div>` : '');
-  $('why').innerHTML = (V.why || []).map((w) => `<li><span class="${w.v > 0 ? 'u' : 'd'}">${w.v > 0 ? '&#9650;' : '&#9660;'}</span> ${esc(w.t)}</li>`).join('') ||
-    '<li class="mut">no signal is pointing either way right now</li>';
-  $('gates').textContent = V.action === 'WAIT' && V.gates && V.gates.length ? 'Not now: ' + V.gates.join('; ') : '';
-  $('live').textContent = V.live || '';
-  const PL = A.plan, pe = $('plan');
-  pe.hidden = !PL;
-  if (PL && PL.error) pe.innerHTML = '<b>Day plan:</b> ' + esc(PL.error);
-  else if (PL) {
-    const f0 = (x) => fmt(x, 0);
-    let h = `<h4>Day plan ${PL.final ? '(fixed at ' + esc(PL.built) + ')' : '(preview; fixed at 09:30)'}</h4>`;
-    if (PL.open) h += `<div class="sc"><b class="${PL.open.action === 'BUY CALL' ? 'u' : 'd'}">${esc(PL.open.action)} - ${esc(PL.open.kind)} running</b> since ${esc(PL.open.at)} at ${f0(PL.open.px)}: ` +
-      `target <b>${f0(PL.open.target)}</b>, exit <b>${f0(PL.open.stop)}</b>, now <b>${PL.open.now_pts >= 0 ? '+' : ''}${PL.open.now_pts}</b> pts</div>`;
-    else h += (PL.scenarios || []).map((x) => `<div class="sc"><b class="${x.action === 'BUY CALL' ? 'u' : 'd'}">${esc(x.name)} &rarr; ${esc(x.action)}</b> if ${esc(x.trigger)}` +
-      ` <small>(${f0(x.away)} pts from here)</small><br>target <b>${f0(x.target)}</b> <small>${esc(x.target_tags.join(' + '))}</small> &middot; ${x.pts} pts` +
-      ` &middot; exit ${esc(x.stop)}${x.risk ? ' <small>(' + x.risk + ' pts risk)</small>' : ''}</div>`).join('') || '<div class="sc">no scenario: no zone close enough on one side</div>';
-    const zs = (PL.zones || []).slice().reverse();
-    h += '<div class="z">' + zs.map((z) => `<span class="px ${z.where === 'here' ? 'here' : ''}">${f0(z.lo)}${z.hi - z.lo >= 1 ? '-' + f0(z.hi) : ''}</span>` +
-      `<span class="${z.where === 'here' ? 'here' : ''}">${'<span class="star">&#9733;</span>'.repeat(Math.min(z.score, 3))} ${esc(z.tags.join(' + '))}${z.where === 'here' ? ' &larr; price' : ''}</span>`).join('') + '</div>';
-    if (PL.trades && PL.trades.length) h += '<div class="tw"><table><tr><th>in</th><th>out</th><th>scenario</th><th>index</th><th>pts</th><th>why</th></tr>' +
-      PL.trades.map((t) => `<tr><td>${esc(t.at)}</td><td>${esc(t.out)}</td><td>${esc(t.action)} ${esc(t.kind)}</td><td>${f0(t.px)} &rarr; ${f0(t.px_out)}</td>` +
-        `<td class="${t.pts > 0 ? 'up' : 'dn'}">${t.pts > 0 ? '+' : ''}${fmt(t.pts, 1)}</td><td>${esc(t.why)}</td></tr>`).join('') + '</table></div>';
-    h += `<small>Zones within 1.2% of price, strongest first by stars (how many kinds meet there). ${esc(PL.tested)}. Paper until its own record says otherwise.</small>`;
-    pe.innerHTML = h;
+  vb.innerHTML = `<div class="act">${esc(V.action)}</div><div class="hl">${esc(V.headline)}</div>`;
+  const cell = (t, x, k) => `<div><small>${t}</small><b class="${k || ''}">${x}</b></div>`;
+  const odds = B.big ? `<p>Chance of a big day: <b>${B.big.pct}%</b> (normal 10%). India VIX ${fmt(B.big.vix)} is ${B.big.ratio}x its 120-day average. It says how big, not which way.</p>` : '';
+  if (C) {
+    const o = C.option, tr = (A.track || {}).open;
+    $('call').innerHTML = `<div class="run"><span class="big ${cls(C.now)}">${sg(C.now, 0)}</span><span>points now (${sg(C.pct)}%)</span>` +
+      (C.strength ? `<span class="tag ${esc(C.strength)}">${esc(C.strength)}</span>` : '') + '</div><div class="g">' +
+      cell('Entry', fmt(C.px, 0)) + cell('Now', fmt(A.px, 0)) + cell('SL', C.sl == null ? '-' : fmt(C.sl, 0), 'dn') +
+      cell('Best so far', sg(C.best, 0), 'up') + cell('Worst so far', sg(C.worst, 0), 'dn') + cell('To the SL', C.sl == null ? '-' : fmt(Math.abs(A.px - C.sl), 0)) + '</div>' +
+      (tr && tr.opt ? `<p>Option on paper: <b>${esc(tr.opt)}</b> bought at Rs ${fmt(tr.entry)}` + (tr.cur != null ? `, now Rs ${fmt(tr.cur)} (<b class="${cls(tr.cur - tr.entry)}">${sg((tr.cur - tr.entry) * tr.lot, 0)}</b> a lot)` : '') + '.</p>' :
+        o ? `<p>Option: <b>${esc(o.key)}</b>, about Rs ${fmt(o.prem)} now (delta ${o.delta}).</p>` : '') +
+      `<p>${esc(C.why)}.</p>` + (B.avg ? `<p>Keep it. Next look ${esc(B.look || '15:15')}: out if price is back ${C.side > 0 ? 'below' : 'above'} the day's average, ${fmt(B.avg, 0)}.</p>` :
+        '<p>Keep it. The SL counts at a candle close and follows the averages.</p>') + odds;
+  } else {
+    $('call').innerHTML = (B.up ? '<div class="g">' + cell('BUY CALL above', fmt(B.up, 0), 'up') + cell('BUY PUT below', fmt(B.down, 0), 'dn') + cell('Next look', esc(B.look || '-')) + '</div>' : '') +
+      (B.note ? `<p>${esc(B.note)}</p>` : '') + odds;
   }
+  const bk = (B.closed || []).slice(-1)[0], bd = $('booked');
+  bd.hidden = !bk;
+  if (bk) bd.innerHTML = `<b>Last call booked: ${esc(bk.action)}</b>${bk.strength ? ` <span class="tag ${esc(bk.strength)}">${esc(bk.strength)}</span>` : ''}<br>` +
+    `${esc(bk.at)} at ${fmt(bk.px, 0)}, out ${esc(bk.out)} at ${fmt(bk.px_out, 0)} (${esc(bk.reason)}): <b class="${cls(bk.pts)}">${sg(bk.pts, 0)} points</b>. ` +
+    `On the way: best <span class="up">${sg(bk.best, 0)}</span>, worst <span class="dn">${sg(bk.worst, 0)}</span>.`;
+  $('why').innerHTML = (V.why || []).map((w) => `<li><span class="${w.v > 0 ? 'u' : 'd'}">${w.v > 0 ? '&#9650;' : '&#9660;'}</span> ${esc(w.t)}</li>`).join('');
   const M = A.map, mp = $('map');
-  mp.hidden = !(M && (M.above.length || M.below.length)) || !!(PL && !PL.error);
-  if (!mp.hidden) {
+  $('levels').hidden = !(M && (M.above.length || M.below.length));
+  if (!$('levels').hidden) {
     const col = (o) => o >= 60 ? '#089981' : o >= 30 ? '#e8a317' : '#b2b5be';
     const lv = (x, up) => `<div class="lv"><span class="odds" style="background:${col(x.odds)}">${x.odds}%</span> <b>${fmt(x.px, 0)}</b> ${esc(x.name)}` +
       `<br><small>${up ? '+' : ''}${fmt(x.pts, 0)} pts (${x.pct}%)</small></div>`;
     const a0 = M.above[0], b0 = M.below[0];
-    mp.innerHTML = '<h4>Move map: where price can go from here</h4>' +
+    mp.innerHTML = '' +
       `<div class="now">Now between <b>${b0 ? fmt(b0.px, 0) + ' ' + esc(b0.name) : '-'}</b> and <b>${a0 ? fmt(a0.px, 0) + ' ' + esc(a0.name) : '-'}</b>.</div>` +
-      `<div class="cols"><div><small>ABOVE (book calls here)</small>${M.above.map((x) => lv(x, true)).join('')}</div>` +
-      `<div><small>BELOW (book puts here)</small>${M.below.map((x) => lv(x, false)).join('')}</div></div>` +
+      `<div class="cols"><div><small>ABOVE</small>${M.above.map((x) => lv(x, true)).join('')}</div>` +
+      `<div><small>BELOW</small>${M.below.map((x) => lv(x, false)).join('')}</div></div>` +
       '<small>% = how often price touched a level that far away within the next hour, from any moment (2023-2026, Nifty and ' +
-      'Sensex). No level type held or turned price better than a random price did, so distance is what counts: book at a ' +
-      'level you can reach rather than hoping for a far one, and keep the exit beyond the noise (0.1% or more).</small>';
+      'Sensex). No level type held or turned price better than a random price did: distance is what counts.</small>';
   }
-  const T = A.track || {};
-  const ot = $('openTrade');
-  ot.hidden = !T.open;
-  if (T.open) ot.innerHTML = `<b>Paper trade open since ${esc(T.open.at)}:</b> ${esc(T.open.action)} ${esc(T.open.opt || '')}${T.open.kind ? ' (' + esc(T.open.kind) + ')' : ''}` +
-    ` option ${fmt(T.open.entry)}${T.open.cur != null ? ' &rarr; ' + fmt(T.open.cur) + ' now' : ''}${T.open.px ? ', index from ' + fmt(T.open.px) : ''}`;
-  const st = T.stats || {n: 0}, al = T.all || {n: 0};
-  const sg = (x, d) => x == null ? '-' : (x > 0 ? '+' : '') + fmt(x, d);
-  $('record').innerHTML = st.n ? `<b>Paper record:</b> ${st.n} trade${st.n > 1 ? 's' : ''} since ${esc(st.since)}, ${st.won} won, ` +
-      `average ${sg(st.avg, 1)}% on the option` + (st.pts ? `, index ${sg(st.pts, 0)} pts` : '') + (st.rs ? `, Rs ${sg(st.rs, 0)} a lot` : '') +
-      (al.n > st.n ? ` &middot; all assets: ${al.n} trades, ${al.won} won` : '') +
-      '<div class="tw"><table><tr><th>in</th><th>out</th><th>trade</th><th>index</th><th>pts</th><th>option</th><th>%</th><th>Rs/lot</th><th>why</th></tr>' +
-      st.last.map((r) => Array.isArray(r) ? `<tr><td>${esc(r[0])}</td><td></td><td>${esc(r[1])}</td><td></td><td></td><td></td><td class="${r[3] > 0 ? 'up' : 'dn'}">${sg(r[3], 1)}</td><td></td><td>${esc(r[2])}</td></tr>` :
-        `<tr><td>${esc(r.at)}</td><td>${esc(r.out)}</td><td>${esc(r.what)}${r.kind ? '<br><small>' + esc(r.kind) + '</small>' : ''}</td>` +
-        `<td>${r.px != null ? fmt(r.px, 0) : '-'}${r.idx_out != null ? ' &rarr; ' + fmt(r.idx_out, 0) : ''}</td><td class="${r.pts > 0 ? 'up' : 'dn'}">${sg(r.pts, 1)}</td>` +
-        `<td>${r.entry != null ? fmt(r.entry) : '-'} &rarr; ${r.px_out != null ? fmt(r.px_out) : '-'}</td><td class="${r.ret > 0 ? 'up' : 'dn'}">${sg(r.ret, 1)}</td>` +
-        `<td class="${r.rs > 0 ? 'up' : 'dn'}">${sg(r.rs, 0)}</td><td>${esc(r.why || '')}</td></tr>`).join('') + '</table></div>'
-    : `<b>Paper record:</b> no trades yet - every trade is followed on paper and listed here with its points and rupees.`;
+  const st = (A.track || {}).stats || {n: 0};
+  $('record').innerHTML = (st.n ? `<b>Paper record since ${esc(st.since)}:</b> ${st.n} call${st.n > 1 ? 's' : ''}, ${st.won} won, <b class="${cls(st.pts)}">${sg(st.pts, 0)} points</b> (${sg(st.pct)}%)` +
+      (st.rs ? `, Rs ${sg(st.rs, 0)} a lot` : '') + '<div class="tw"><table><tr><th>in</th><th>out</th><th>call</th><th>price</th><th>points</th><th>best / worst</th><th>Rs a lot</th><th>why out</th></tr>' +
+      st.last.map((r) => `<tr><td>${esc(r.at.slice(5))}</td><td>${esc(r.out_at.slice(5))}</td><td>${esc(r.action)}${r.strength ? ' ' + esc(r.strength) : ''}${r.opt ? '<br><small>' + esc(r.opt) + '</small>' : ''}</td>` +
+        `<td>${fmt(r.px, 0)} to ${fmt(r.idx_out, 0)}</td><td class="${cls(r.pts)}"><b>${sg(r.pts, 0)}</b></td><td>${sg(r.best, 0)} / ${sg(r.worst, 0)}</td>` +
+        `<td class="${cls(r.rs)}">${sg(r.rs, 0)}</td><td>${esc(r.why_out)}</td></tr>`).join('') + '</table></div>' : '<b>Paper record:</b> starts with the next call.') +
+    `<br><small>Tested on history: ${esc(B.tested)}.</small>`;
   $('err').textContent = A.error ? 'last update failed: ' + A.error : '';
-  if (V.action === 'WAIT' && A.active === false && !V.gates.length) $('gates').textContent = 'Not now: ' + (A.session || '');
   $('at').textContent = 'updated ' + (A.at || '');
   $('head').innerHTML = `<span class="nm">${esc(A.name)}</span><span class="px">${fmt(A.px)}</span>` +
     (A.chg == null ? '' : `<span class="${A.chg >= 0 ? 'up' : 'dn'}">${A.chg >= 0 ? '+' : ''}${fmt(A.chg)} (${A.pct >= 0 ? '+' : ''}${fmt(A.pct)}%)</span>`);

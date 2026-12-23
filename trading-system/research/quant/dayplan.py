@@ -1,6 +1,7 @@
 """The day plan (asked on 8-14 December 2026: "not calls changing every minute, but the consolidation of all the data:
-order liquidity, heaviest volume, supply zones; and from that the scenarios"). Pure functions, used live by flow.py
-and on history by research/quant/dayplan_test.py.
+order liquidity, heaviest volume, supply zones; and from that the scenarios"). Pure functions. The Flow screen
+traded it on paper 14 - 23 December 2026 and it lost (Nifty -524, Sensex -911 points from 9 December); kept here for
+dayplan_test.py and zone_reversals.py.
 
 Zones, from the last 5 sessions and today so far:
   - volume: a 5-day volume profile (NIFTYBEES volume spread over each index minute's range, as the app's volume

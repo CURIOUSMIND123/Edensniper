@@ -1,5 +1,5 @@
 """Where did price reverse, where did it break, and how far did it go? (asked on 14 December 2026.) Every zone of the
-day plan (alerts/dayplan.py, as dayplan_test.py builds them), January 2025 - 2 December 2026, its first touch from 09:30:
+day plan (dayplan.py, as dayplan_test.py builds them), January 2025 - 2 December 2026, its first touch from 09:30:
 REVERSED = 0.15% back the way it came before 0.15% through; BROKE = the other way. Then how far price went that way
 within the hour (points), by the zone's strength (how many kinds meet there) and kind.
 

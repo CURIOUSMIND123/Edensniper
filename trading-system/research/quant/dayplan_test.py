@@ -1,4 +1,4 @@
-"""The day plan (alerts/dayplan.py) on history: every day January 2025 - 2 December 2026, the zones from the 5 sessions
+"""The day plan (dayplan.py) on history: every day January 2025 - 2 December 2026, the zones from the 5 sessions
 before (NIFTYBEES volume, ../.cache/niftybees_1m.json, as the app's volume lines; for Sensex too, as the market's
 activity), yesterday's levels, the CPR, the first 15 minutes, the OI walls of the evening before
 (../.cache/strikes_<index>.json); the scenarios run minute by minute. Points of the index per trade; the rupees per lot

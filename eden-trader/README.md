@@ -20,27 +20,14 @@ Nifty / Sensex CPR Breakout calls on your phone: an Android app with **notificat
 - The Chart, Options and BTC tabs show the server's pages; each page tells the app when it has loaded, and one that
   did not (the server restarting after an update, no network) loads again when its tab is shown and every 15 seconds
   while it is on screen (up to 10 minutes).
-- **Flow** (from 8 December 2026): for Nifty, Sensex, MCX crude and gold, and Bitcoin, four measures of where the big
-  money is pushing, every 15 seconds: (A) the 10 heaviest stocks' move in index points against the index's own move
-  (crude / gold: a volume surge; Bitcoin: real taker buying minus selling), (B) dealer gamma (GEX) and the
-  zero-gamma flip level from the option chain (Bitcoin: Deribit), (C) futures minus spot and the futures' buy / sell
-  queue (crude / gold: the premium over the world price x USD/INR; Bitcoin: perpetual minus index, funding, the order
-  book), (D) realised against implied volatility; with the global regime (India VIX, S&P 500 futures, Brent,
-  USD/INR), the futures' OI build-up, the 0.65-delta in-the-money strikes, the session windows and the option-buying
-  guardrails. At the top of each asset the answer in words: BUY CALL / BUY PUT (BUY / SELL for crude, gold and
-  Bitcoin) when 3 of its 5 signals agree net (Nifty / Sensex: heavyweights ahead of the index, the futures basis, the
-  futures order book, the futures' OI build-up, price against VWAP) inside the trading windows with options not too
-  dear, with the plan and the reasons; otherwise WAIT and why. The **move map** under it (Nifty / Sensex) shows the 4
-  levels above and 4 below price (yesterday's high / low / close, CPR and pivots, the first 15 minutes' range, round
-  numbers, the biggest call / put OI) with their distance and how often price touched a level that far away within the
-  next hour (2023-2026); the plan (the 0.65-delta strike) books at the first level at least 0.15% away, exits if the
-  first level at least 0.1% behind breaks or the option is down 25%, says how often price alone touches the booking
-  level and the exit within the hour, and keeps a small part for the next level if price goes straight through. Each
-  signal is followed on paper and the screen shows that record. From 14 December 2026 Nifty / Sensex follow the **day
-  plan** instead: zones from the last 5 days (volume, supply / demand, levels, OI walls) and break / trap scenarios
-  fixed at 09:30, renewed only after a trade ends; every paper trade listed with its index points, option prices and
-  rupees a lot; no stop after two losses. **Flow alerts** (Settings, off until turned on) send those signals and exits.
-  New and untested. Also at /flow (with the key).
+- **Flow** (from 23 December 2026): one held call each for Nifty, Sensex, MCX crude and gold, and Bitcoin. The call
+  shows its entry, the points up or down now, the best and worst so far, the SL and (Nifty / Sensex) the 0.65-delta
+  option on paper with its rupees; it stays until the SL trades, the push is over, the bias turns or 15:15 (Nifty /
+  Sensex). A booked call shows what it made and how far it was up and down on the way. Nifty / Sensex calls are marked
+  STRONG, NORMAL or WEAK. Under it the paper record, the levels around price and the live measures (heavyweights, dealer
+  gamma, basis and order book, realised against implied volatility: information only). How it decides:
+  `trading-system/alerts/brain.py`. **Flow alerts** (Settings, off until turned on) send each call and its booking. Also
+  at /flow (with the key). It replaced the five-signal votes (8 December) and the day plan (14 December), which lost.
 - **Options** (from 21 October 2026): the current expiry's option chain for Nifty and Sensex, live (prices, change,
   open interest and its change; the at-the-money strike in blue, the index price as an orange line, in-the-money
   sides shaded), and a live chart of any call or put you tap (1 / 3 / 5 minutes) with that option's own CPR and

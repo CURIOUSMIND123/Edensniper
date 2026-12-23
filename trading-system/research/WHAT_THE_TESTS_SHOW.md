@@ -2527,6 +2527,66 @@ moved to a random price nearby (same width) as the yardstick:
   crossed whole to count as broken), not from the zone: random zones of the same width "reverse" as often.
 - After a reversal and after a break price went the same distance. The touch itself does not say which it will be.
 
+## The brain: one call, held (`alerts/brain.py`; 23 December 2026)
+
+Asked: keep a call until its SL or until the bias changes, show how far it went before it is booked, and work out what
+happens before the big moves. First what the old Flow did live on paper, 8 - 23 December: Nifty 20 trades, 5 won, -524
+points (Rs -24,194); Sensex 19, 8 won, -911 points (Rs -11,847); crude 119 trades, +0.03% each; gold 104, -0.03%; Bitcoin
+280, +0.02%, all before costs. On 23 December crude fell from 7,823 to 7,566 and the engine sold it 12 times in a row,
+closing each after an hour. The Nifty strike picker was also broken (it bought a 28,900 put).
+
+**Before the big moves** (`quant/big_moves.py`; big = the largest tenth of days; Sensex from 1997, Nifty from 2007, crude
+and gold from 2000, Bitcoin from 2014 - no free source has 50 years):
+
+- Big days come when the market is already moving. India VIX in its highest fifth against its 120-day average: 21% of the
+  next days were big; in its lowest fifth: 3%. Recent movement high / low: 19-22% / 4-6% on Nifty, Sensex and crude.
+- "Quiet before the storm" is wrong for the next day: after the quietest three days only 7-9% were big.
+- Which way: a coin. 47-56% of the big days were up, whatever came before. FII, desk and retail positions the evening
+  before did not tell it either (2021-2026).
+- Overnight against the day (`quant/overnight.py`, 1-minute candles 2022-2026): Nifty 15:20 to 9:20 gained 10.6% a year,
+  9:20 to 15:20 lost 1.9%. After an up day (0.3%+) the night averaged +13.0 bp (2022-24) and +8.7 (2025-26); after a down
+  day -3.3 and -3.6. Real, but an option buyer pays the night's time value: too few recorded nights (17-24) to show it
+  pays, so no call is held overnight.
+
+**The held bias** (`quant/brain_test.py`): price further from the day's open than its normal distance at that minute is a
+push; looked at every 30 minutes; kept until price is back at the day's average. 90 versions; picked on 2022-2024 (the best
+worst-of-both-indices), checked on 2025-2026: positive on both. Then the SL and booking early:
+
+| bp of the index, 2022-24 / 2025-26 | Nifty | Sensex |
+|---|---|---|
+| kept, no SL | +1,501 / +950 | +1,446 / +397 |
+| kept, SL 0.30% | +1,393 / +941 | +1,722 / +394 |
+| booked at +0.20% (won 53-55%) | -747 / +420 | -387 / -343 |
+| booked at +0.50% | +269 / +742 | +480 / -188 |
+
+The live code itself on history (`quant/brain_check.py`; 1 lot of the 0.65-delta option, its time cost and charges off):
+
+| | calls | won | win / loss | total | rupees a lot | worst run |
+|---|---|---|---|---|---|---|
+| Nifty 2022-2026 | 723 | 38% | +39 / -19 bp | +2,112 bp (t 2.1) | +75,106 | -62,465 |
+| Sensex 2022-2026 | 736 | 37% | +39 / -19 bp | +2,075 bp (t 2.1) | +1,18,698 | -49,318 |
+| Bitcoin 2018-2026 | 160 | 30% | +28.8 / -5.4% | +573% of price | | -69% of price |
+| crude, 2 years | 84 | 36% | +6.8 / -1.9% | +102% | | -25% |
+| gold, 2 years | 81 | 33% | +3.9 / -1.5% | +22% | | -18% |
+
+By year Nifty made Rs +1,039, -43,546, +75,922, +16,361, +25,331; Sensex +36,313, -24,401, +80,432, +10,837, +15,518. A
+modest edge: 6 of 10 calls lose, 11 losses in a row happened, and the best tenth of the calls made more than all of the
+profit, so skipping or booking calls early removes it. With costs doubled it was near zero in 2025-2026. Crude rests on
+two years: the same idea on daily candles from 2000 lost.
+
+**Fakeout or push** (`quant/brain_fakeouts.py`; 16 readings at the entry). Two mattered on both indices and in both periods:
+the five big stocks trading more than 1.25 times their usual volume in that half hour, and an opening minute that had not
+already jumped the call's way (also right in 2022, which was not used to set it: Nifty +7.4 against -2.9 bp, Sensex +9.1
+against +1.7).
+
+| average bp a call | Nifty 2023-24 | Nifty 2025-26 | Sensex 2023-24 | Sensex 2025-26 |
+|---|---|---|---|---|
+| STRONG (both) | +9.2 (81) | +7.9 (62) | +9.6 (77) | +7.7 (76) |
+| one of them | +1.2 (127) | +1.6 (140) | +1.4 (138) | +1.7 (150) |
+| WEAK (neither) | -0.3 (82) | +2.1 (98) | -0.5 (77) | -2.6 (90) |
+
+Retail and FII positions, gaps, the other index and the number of heavyweights agreeing did not separate them.
+
 ## How to re-check all of this
 
 - `python research/fair_price_backtest.py` downloads the candles and re-runs the Fair Price test.

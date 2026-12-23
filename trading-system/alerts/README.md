@@ -122,30 +122,23 @@ assumed long calls and short puts), the basis and the futures' order-book imbala
 volatility, the futures' OI build-up and the 0.65-delta strikes. From 15:00 on an expiry day it uses the next
 expiry's chain. Each minute one row goes to DATA_DIR/flow/<day>.jsonl, so these measures can be tested once there is
 some history. The page is read from flow.html on every request (a change shows without a restart).
-The answer on top (`verdict()`): five votes per asset (Nifty / Sensex: heavyweights' gap, the basis' 15-minute change,
-the futures' order book +/-0.2, the futures' 15-minute OI build-up, price against the day's VWAP; crude / gold: volume
-surge, OI build-up, VWAP, the premium's change, 15-minute momentum; Bitcoin: taker flow, order book, basis, OI, the
-hour's VWAP); net 3+ the same way = BUY CALL / BUY PUT (BUY / SELL), held back outside the windows, with options dear
-(edge under 0.70). Each one is followed on paper (`track()`: for
-Nifty / Sensex out when the index reaches the booking level, goes 0.05% past the level behind, or the option is down
-25%; the price for the others, 1:2; an hour at most) in DATA_DIR/flow/signals.jsonl, its record shown on the screen;
-kind 'flow' events, shown in the app only while "Flow alerts" is on (`/api/settings?flow_alerts=1`).
-The day plan (from 14 December 2026; `dayplan.py`, `plan_update()` / `plan_view()` / `track_plan()`): Nifty / Sensex
-trades no longer follow the five votes minute by minute (they are shown as information). At 09:30 the zones are built
-once from the 5 sessions before (a volume profile with NIFTYBEES volume, fresh supply / demand, yesterday, the CPR, the
-first 15 minutes, the live OI walls) and four scenarios fixed: BREAK UP / DOWN and TRAP UP / DOWN; each closed minute is
-fed to them, a paper trade opens when one triggers and closes at its target, its exit level or 15:15, and the
-scenarios are renewed only then. After a restart the day is replayed from 09:15 (same result). The record keeps the
-index's points, the option's prices and the rupees a lot. The old two-losses-and-done-for-the-day lock is gone.
+The call on top (from 23 December 2026; `brain.py`, checks in `test_brain.py`): one bias per market, held.
+Nifty / Sensex (`day_calls()`): price further from the day's open than 1.25 times its normal distance at that minute
+(the last 14 sessions), looked at only every 30 minutes, opens it; out at the SL (0.30%, whenever it trades), at a
+30-minute look back through the day's average price ("push over") or beyond the other side ("bias turned"), or 15:15. No
+target. Strength (`money_sign()`): STRONG = the five big stocks' volume 1.25 times the usual for that half hour and an
+opening minute that had not already jumped that way; WEAK = neither. Bitcoin (4-hour candles, Binance), crude and gold
+(1-hour candles of CL / GC, Yahoo; moved to the MCX price) (`swing_calls()`): the 50, 100 and 200-bar averages all agree,
+until all three have turned. The day is replayed from the candles at every refresh, so a restart changes nothing.
+Paper (`track_brain()`): DATA_DIR/flow/brain-calls.jsonl (the engines before it: signals.jsonl); kind 'flow' events with
+the entry and SL, then the booking with the points, the best and the worst on the way; shown in the app only while "Flow
+alerts" is on (`/api/settings?flow_alerts=1`). The five votes stay as information, recorded each minute.
 The move map (from 8 December 2026; `move_map()`, Nifty / Sensex): the 4 levels above and 4 below price - yesterday's
 high / low / close, the CPR and pivots R1 / S1 / R2 / S2 (the official daily candle), the first 15 minutes' high / low,
 round numbers (Nifty 100s, Sensex 500s), the most call OI above and put OI below; levels within 0.03% count as one -
 each with its distance and how often price touched a level that far away within the next hour from any moment
 (`REACH`, from research/quant/level_map.py: 0.05% away 76%, 0.1% 55%, 0.15% 39%, 0.2% 28%, 0.3% 14%, 0.4% 7%, 0.6% 2%).
-No level type held or turned price better than a random price, so the odds depend on distance only. The plan books at
-the first level at least 0.15% away, exits if the first level at least 0.1% behind breaks (by 0.05%), shows how often
-price alone touches each of the two within the hour, and if price goes straight through, keeps a small part for the
-next level with its exit moved to the booking level (`vd['levels']`, `/api/flow` `map`).
+No level type held or turned price better than a random price, so the odds depend on distance only.
 
 Core calls only (from 3 December 2026; `/api/settings?core_only=1`, the app's Settings switch): each call's alerts (its
 entry, book-half, exit, a skipped signal, a second-chance order, its D paper alert) carry the call's setup (`src`,
