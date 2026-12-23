@@ -127,7 +127,9 @@ function render() {
       (tr && tr.opt ? `<p>Option on paper: <b>${esc(tr.opt)}</b> bought at Rs ${fmt(tr.entry)}` + (tr.cur != null ? `, now Rs ${fmt(tr.cur)} (<b class="${cls(tr.cur - tr.entry)}">${sg((tr.cur - tr.entry) * tr.lot, 0)}</b> a lot)` : '') + '.</p>' :
         o ? `<p>Option: <b>${esc(o.key)}</b>, about Rs ${fmt(o.prem)} now (delta ${o.delta}).</p>` : '') +
       `<p>${esc(C.why)}.</p>` + (B.avg ? `<p>Keep it. Next look ${esc(B.look || '15:15')}: out if price is back ${C.side > 0 ? 'below' : 'above'} the day's average, ${fmt(B.avg, 0)}.</p>` :
-        '<p>Keep it. The SL counts at a candle close and follows the averages.</p>') + odds;
+        '<p>Keep it. The SL counts at a candle close and follows the averages.</p>' +
+        (C.sl == null ? '' : `<p><b>Not in it yet?</b> Entering now is late: it risks ${fmt(Math.abs(A.px - C.sl), 0)} points (${fmt(Math.abs(A.px - C.sl) / A.px * 100, 1)}%) to the SL.` +
+          (tr ? ` The paper record joined at ${fmt(tr.px, 0)}.` : '') + '</p>')) + odds;
   } else {
     $('call').innerHTML = (B.up ? '<div class="g">' + cell('BUY CALL above', fmt(B.up, 0), 'up') + cell('BUY PUT below', fmt(B.down, 0), 'dn') + cell('Next look', esc(B.look || '-')) + '</div>' : '') +
       (B.note ? `<p>${esc(B.note)}</p>` : '') + odds;

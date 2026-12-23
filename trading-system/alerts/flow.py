@@ -554,6 +554,17 @@ def mcx_key(sym):
         MCX_KEYS['day'] = day
     return MCX_KEYS.get(sym)
 
+def last_px(a):
+    """The last price recorded in the MCX session: the exchange's own history comes hours after the close."""
+    d = os.path.join(DATA_DIR, 'flow')
+    for f in sorted((x for x in (os.listdir(d) if os.path.isdir(d) else []) if x[:2] == '20'), reverse=True)[:4]:
+        with open(os.path.join(d, f)) as h:
+            for line in reversed(h.readlines()):
+                r = json.loads(line)
+                if '09:00' <= r['t'] <= '23:30' and (r.get(a) or {}).get('px'):
+                    return r[a]['px']
+    return None
+
 def mcx_snapshot(a):
     spec = MCX[a]
     key, tsym = mcx_key(spec['sym'])
@@ -564,7 +575,7 @@ def mcx_snapshot(a):
         r = sorted(get(f"https://api.upstox.com/v3/historical-candle/{urllib.parse.quote(key, safe='')}/minutes/1/{t - dt.timedelta(days=1)}/{t - dt.timedelta(days=6)}", 3600, 20)['data']['candles'])
         c = [(int(x[0][11:13]) * 60 + int(x[0][14:16]),) + tuple(x[1:7]) for x in r if x[0][:10] == r[-1][0][:10]]
     pc = upstox_prev_close(key)
-    px = c[-1][4]
+    px = c[-1][4] if trading else last_px(a) or c[-1][4]
     vol5 = sum(x[5] for x in c[-5:])
     vavg = sum(x[5] for x in c) / len(c) * 5
     surge = vol5 / vavg if vavg else None
@@ -613,8 +624,8 @@ def mcx_snapshot(a):
              ['Contract', tsym], ['Hours', 'MCX 9:00 - 23:30']]
     return dict(name=spec['name'], px=px, chg=px - pc if pc else None, pct=(px / pc - 1) * 100 if pc else None, cards=cards,
                 read='volume pushing ' + ('up' if imp_dir > 0 else 'down') if imp_dir else 'no volume push', dir=imp_dir,
-                session='MCX session' if open_now else 'MCX closed', active=open_now, extra=extra, nums=nums, verdict=dict(vd, why=vt['why']),
-                brain=view, _pos=pos, _closed=closed, _open=open_now)
+                session='MCX session' if open_now else 'MCX closed', active=open_now, extra=extra, verdict=dict(vd, why=vt['why']),
+                brain=view, _pos=pos, _closed=closed, _open=open_now, **(dict(nums=nums) if trading else {}))
 
 def btc_snapshot():
     prem = get('https://fapi.binance.com/fapi/v1/premiumIndex?symbol=BTCUSDT', 12)
