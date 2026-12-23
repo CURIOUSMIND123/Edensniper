@@ -323,6 +323,8 @@ def index_brain(n, S, ix):
     """(the view for the screen, the running call or None, today's booked calls)"""
     key, now = INDEX[n]['key'], now_ist()
     day = candle_day(key)
+    if not day:
+        return dict(wait='Waiting for 9:15', tested=TESTED[n], closed=[]), None, []
     D = DAY.get(n)
     if not D or D['day'] != day:
         hist = upstox_days(key, 28)
@@ -556,8 +558,11 @@ def mcx_snapshot(a):
     spec = MCX[a]
     key, tsym = mcx_key(spec['sym'])
     c = upstox_today(key)
-    if not c:
-        raise ValueError('no candles today')
+    trading = bool(c)
+    if not c:                                               # before 9:00, weekends, holidays: the last session's candles
+        t = now_ist().date()
+        r = sorted(get(f"https://api.upstox.com/v3/historical-candle/{urllib.parse.quote(key, safe='')}/minutes/1/{t - dt.timedelta(days=1)}/{t - dt.timedelta(days=6)}", 3600, 20)['data']['candles'])
+        c = [(int(x[0][11:13]) * 60 + int(x[0][14:16]),) + tuple(x[1:7]) for x in r if x[0][:10] == r[-1][0][:10]]
     pc = upstox_prev_close(key)
     px = c[-1][4]
     vol5 = sum(x[5] for x in c[-5:])
@@ -586,7 +591,7 @@ def mcx_snapshot(a):
               None if dprem is None or abs(dprem) < 0.05 else 'Indian buyers paying up over the world price' if dprem > 0 else 'the Indian premium shrinking'),
              ('momentum', 0 if mom is None else 1 if mom >= 0.15 else -1 if mom <= -0.15 else 0,
               None if mom is None or abs(mom) < 0.15 else f"{'up' if mom > 0 else 'down'} {abs(mom):.2f}% in 15 minutes")]
-    open_now = 540 <= now_ist().hour * 60 + now_ist().minute < 1410 and now_ist().weekday() < 5
+    open_now = trading and 540 <= now_ist().hour * 60 + now_ist().minute < 1410
     y = get(f"https://query1.finance.yahoo.com/v8/finance/chart/{spec['intl']}?interval=60m&range=1y", 120, 20)['chart']['result'][0]
     q = y['indicators']['quote'][0]
     bars = [(t, o_, h_, l_, c_) for t, o_, h_, l_, c_ in zip(y['timestamp'], q['open'], q['high'], q['low'], q['close'])
