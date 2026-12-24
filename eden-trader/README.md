@@ -20,14 +20,13 @@ Nifty / Sensex CPR Breakout calls on your phone: an Android app with **notificat
 - The Chart, Options and BTC tabs show the server's pages; each page tells the app when it has loaded, and one that
   did not (the server restarting after an update, no network) loads again when its tab is shown and every 15 seconds
   while it is on screen (up to 10 minutes).
-- **Flow** (from 23 December 2026): one held call each for Nifty, Sensex, MCX crude and gold, and Bitcoin. The call
-  shows its entry, the points up or down now, the best and worst so far, the SL and (Nifty / Sensex) the 0.65-delta
-  option on paper with its rupees; it stays until the SL trades, the push is over, the bias turns or 15:15 (Nifty /
-  Sensex). A booked call shows what it made and how far it was up and down on the way. Nifty / Sensex calls are marked
-  STRONG, NORMAL or WEAK. Under it the paper record, the levels around price and the live measures (heavyweights, dealer
-  gamma, basis and order book, realised against implied volatility: information only). How it decides:
-  `trading-system/alerts/brain.py`. **Flow alerts** (Settings, off until turned on) send each call and its booking. Also
-  at /flow (with the key). It replaced the five-signal votes (8 December) and the day plan (14 December), which lost.
+- **Flow** (from 24 December 2026): one trade at a time for Nifty, Sensex, MCX crude and gold, and Bitcoin, each with its
+  entry, SL and TP, the points now, the best and worst so far, the price at which it turns to the other side and (Nifty /
+  Sensex) the 0.65-delta option on paper with its rupees. At the TP the SL moves to the entry and the trade rides; a new
+  signal the other way ends it at that price and starts the other side; Nifty / Sensex end at 15:15. Without a trade it
+  shows the two prices that would open one. Under it the last trade, the paper record, the levels around price and the
+  live measures (information only). How it decides: `trading-system/alerts/brain.py`. **Flow alerts** (Settings, off until
+  turned on) send each entry, TP and booking. Also at /flow (with the key).
 - **Options** (from 21 October 2026): the current expiry's option chain for Nifty and Sensex, live (prices, change,
   open interest and its change; the at-the-money strike in blue, the index price as an orange line, in-the-money
   sides shaded), and a live chart of any call or put you tap (1 / 3 / 5 minutes) with that option's own CPR and

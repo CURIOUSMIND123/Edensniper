@@ -1,5 +1,5 @@
-"""Flow: one held call each for Nifty, Sensex, MCX crude and gold, and Bitcoin, on the app's Flow screen. The calls come
-from brain.py (from 23 December 2026): kept until the SL or until the bias turns, followed on paper by track_brain().
+"""Flow: one trade at a time for Nifty, Sensex, MCX crude and gold, and Bitcoin, on the app's Flow screen. The trades come
+from brain.py: an SL and a TP each, riding on past the TP until a new signal the other way; on paper in track_brain().
 Under them, as information only, the institutional measures asked for on 8 December 2026: none of these has a free
 history to test it, so every minute is recorded to DATA_DIR/flow/<day>.jsonl for testing later. Free public data only:
 
@@ -261,20 +261,21 @@ def upstox_days(key, back=12):
 def hm(m):
     return f"{m // 60:02d}:{m % 60:02d}"
 
-# ---------------- the held call (brain.py) ----------------
+# ---------------- the trade (brain.py) ----------------
 WORDS = {'nifty': ('BUY CALL', 'BUY PUT'), 'sensex': ('BUY CALL', 'BUY PUT'), 'btc': ('BUY', 'SELL'), 'crude': ('BUY', 'SELL'),
          'gold': ('BUY', 'SELL')}
 DAY = {}                                   # index -> what the brain needs from the days before (worked out once a day)
 MONEY = {}                                 # (index, day, minute) -> the call's strength
-MONEY_CUT = {'nifty': (1.25, 0.0006), 'sensex': (1.24, 0.0008)}          # volume x the usual, the opening minute's move (brain_fakeouts.py)
+MONEY_CUT = {'nifty': (1.23, 0.00046), 'sensex': (1.25, 0.00046)}          # volume x the usual, the opening minute's move (brain_fakeouts.py)
 MONEY_STOCKS = ('HDFC Bank', 'ICICI Bank', 'Reliance', 'Infosys', 'TCS')
 BIG_ODDS = ((0.82, 3), (0.91, 5), (0.99, 8), (1.12, 12), (99, 21))        # India VIX / its 120-day average -> % of days that were big (big_moves.py)
 TESTED = {                                 # research/quant/brain_check.py: this code on history, 1 lot, after costs
-    'nifty': 'Jan 2022 - Dec 2026: 723 calls, 38% won, wins twice the losses, +Rs 75,106 a lot; 2023 lost Rs 43,546; worst run -Rs 62,465',
-    'sensex': 'Jan 2022 - Dec 2026: 736 calls, 37% won, wins twice the losses, +Rs 1,18,698 a lot; 2023 lost Rs 24,401; worst run -Rs 49,318',
-    'btc': '2018 - Dec 2026: 160 calls, 30% won, average win +28.8% and loss -5.4% of price; 2018 and 2025 lost; worst run -69% of price without borrowing',
-    'crude': 'Dec 2024 - Dec 2026 only: 84 calls, 36% won, average win +6.8% and loss -1.9%; on daily candles since 2000 the same idea lost: weak proof',
-    'gold': 'Dec 2024 - Dec 2026: 81 calls, 33% won, average win +3.9% and loss -1.5%; worst run -18%'}
+    'nifty': 'Jan 2022 - Dec 2026: 753 trades, 41% won, wins twice the losses, +Rs 1,49,594 a lot; 2023 lost Rs 54,421; worst run -Rs 70,463',
+    'sensex': 'Jan 2022 - Dec 2026: 754 trades, 40% won, wins twice the losses, +Rs 1,69,466 a lot; 2023 lost Rs 55,378; worst run -Rs 71,796',
+    'btc': '2018 - Dec 2026: 511 trades, 23% won, average win +12% and loss -2.3% of price; 2022 and 2025 lost; worst run -56%',
+    'crude': 'Dec 2024 - Dec 2026 only: 153 trades, 25% won, average win +5.5% and loss -1.4%; worst run -42%: weak proof',
+    'gold': 'Dec 2024 - Dec 2026 only: 143 trades, 27% won, average win +2.9% and loss -0.8%; worst run -12%: weak proof'}
+STARTED = 1798077600                       # Bitcoin, crude, gold: trades from the candles after 24 December 2026 7:30 on, none from before the app followed them
 
 def session_rows(rows):
     """[(minute, o, h, l, c, ...)] -> the 375 minutes from 9:15, None where missing."""
@@ -345,42 +346,49 @@ def index_brain(n, S, ix):
     def view(t):
         g = money_sign(n, day, t['m'], t['side'])
         return dict(id=f"{day} {hm(555 + t['m'])}", side=t['side'], action=WORDS[n][0 if t['side'] > 0 else 1], at=hm(555 + t['m']), px=t['px'], sl=t['sl'],
-                    best=t['best'], worst=t['worst'], strength=g['word'], why=g['why'])
+                    tp=t['tp'], hit=t['hit'], best=t['best'], worst=t['worst'], strength=g['word'], why=g['why'])
     closed = [dict(view(t), out=hm(555 + t['out']), px_out=t['px_out'], pts=t['pts'], reason=t['why']) for t in R_['closed']]
     pos = view(R_['open']) if R_['open'] else None
     m = len(rows)
     nxt = (m // brain.LOOK + 1) * brain.LOOK
-    v = dict(avg=R_['avg'], up=R_['up'], down=R_['down'], look=hm(555 + nxt) if nxt <= brain.FLAT else None, tested=TESTED[n], closed=closed)
+    v = dict(up=R_['up'], down=R_['down'], look=hm(555 + nxt) if nxt <= brain.FLAT else None, tested=TESTED[n], closed=closed)
     if not pos:
-        v['wait'] = 'The day is over' if m >= brain.FLAT else 'No new call after 14:30' if m >= brain.LAST else 'No real push yet'
+        v['wait'] = 'The day is over' if m >= brain.FLAT else 'No new trade after 14:30' if m >= brain.LAST else 'No real push yet'
         if m < brain.LAST:
-            v['note'] = 'Price is inside its normal noise. Only a 30-minute look outside these two lines opens a call; a quick spike does not count.'
+            v['note'] = 'Price is inside its normal noise. Only a 30-minute look outside these two lines opens a trade; a quick spike does not count.'
     return v, pos, closed
 
-def swing_brain(a, bars, px, bar_word):
-    """Bitcoin, crude, gold: bars of the world price; px: the traded price now (crude and gold: the MCX future; the
-    call's levels are moved to it by the ratio of the two)."""
-    R_ = brain.swing_calls(bars)
-    f = px / bars[-1][4] if a in MCX else 1.0
-    when = lambda t: dt.datetime.fromtimestamp(t, IST).strftime('%d %b %H:%M')
+def ride_brain(a, bars, forming, px):
+    """Bitcoin, crude, gold: candles of the world price; px: the traded price now. Crude and gold trade on MCX: a trade the
+    paper record opened keeps the MCX price it was opened at, the world price's moves are applied to that."""
+    R_ = brain.ride_calls(bars, forming, STARTED)
+    now_f = px / (forming or bars[-1])[4]
     hrs = bars[-1][0] - bars[-2][0]
-    votes = ', '.join(f"{n_}-bar {'up' if x > 0 else 'down'}" for n_, x in zip(brain.SPEEDS, R_['votes']))
-    closed = [dict(id=str(int(t['t'])), side=t['side'], action=WORDS[a][0 if t['side'] > 0 else 1], at=when(t['t'] + hrs), px=t['px'] * f, out=when(t['out'] + hrs),
-                   px_out=t['px_out'] * f, pts=t['pts'] * f, best=t['best'] * f, worst=t['worst'] * f, reason=t['why']) for t in R_['closed'][-4:]]
-    o = R_['open']
-    pos = o and dict(id=str(int(o['t'])), side=o['side'], action=WORDS[a][0 if o['side'] > 0 else 1], at=when(o['t'] + hrs), px=o['px'] * f, sl=R_['turn'] and R_['turn'] * f,
-                     best=o['best'] * f, worst=o['worst'] * f, strength='', why=f"averages of {bar_word} candles: {votes}")
-    return dict(tested=TESTED[a], closed=closed, wait=None if pos else 'The three averages do not agree yet'), pos, closed
+    when = lambda t: dt.datetime.fromtimestamp(t, IST).strftime('%d %b %H:%M')
+    paid = {o['id']: o['px'] for o in TRACK['closed'] + list(TRACK['open'].values()) if o['asset'] == a}
+    def view(t):
+        i = str(int(t['t']))
+        f = paid[i] / t['px'] if i in paid else now_f if a in MCX else 1.0
+        return dict(id=i, side=t['side'], action=WORDS[a][0 if t['side'] > 0 else 1], at=when(t['t'] + hrs), px=t['px'] * f, sl=t['sl'] * f, tp=t['tp'] * f, hit=t['hit'],
+                    best=t['best'] * f, worst=t['worst'] * f, strength='', why=''), f
+    closed = []
+    for t in R_['closed'][-3:]:
+        x, f = view(t)
+        closed.append(dict(x, out=when(t['out'] + hrs), px_out=t['px_out'] * f, pts=t['pts'] * f, reason=t['why']))
+    pos = view(R_['open'])[0] if R_['open'] else None
+    k = now_f if a in MCX else 1.0
+    return dict(tested=TESTED[a], closed=closed, up=R_['up'] * k, down=R_['down'] * k, wait=None if pos else 'No real push yet',
+                note=f"Only a {hrs // 3600:.0f}-hour candle closing outside these two lines opens a trade."), pos, closed
 
 def decide(a, S, v, pos):
-    """The top of the screen from the held call."""
+    """The top of the screen from the running trade."""
+    v['word'] = WORDS[a]
     if not pos:
         return dict(action='WAIT', tone='flat', headline=v['wait']), v
     s = pos['side']
     pts = s * (S - pos['px'])
     v['open'] = dict(pos, now=pts, pct=pts / pos['px'] * 100, best=max(pos['best'], pts), worst=min(pos['worst'], pts))
-    return dict(action=pos['action'], tone='up' if s > 0 else 'dn',
-                headline=f"HOLD {pos['action']} since {pos['at']} - {'up' if pts >= 0 else 'down'} {abs(pts):,.0f} points"), v
+    return dict(action=pos['action'], tone='up' if s > 0 else 'dn', headline=f"since {pos['at']}, {'up' if pts >= 0 else 'down'} {abs(pts):,.0f} points"), v
 
 def votes_of(votes):
     """votes: [(name, -1 / 0 / +1, reason)] - the live measures, information only (their minute-by-minute calls lost)."""
@@ -605,9 +613,11 @@ def mcx_snapshot(a):
     open_now = trading and 540 <= now_ist().hour * 60 + now_ist().minute < 1410
     y = get(f"https://query1.finance.yahoo.com/v8/finance/chart/{spec['intl']}?interval=60m&range=1y", 120, 20)['chart']['result'][0]
     q = y['indicators']['quote'][0]
-    bars = [(t, o_, h_, l_, c_) for t, o_, h_, l_, c_ in zip(y['timestamp'], q['open'], q['high'], q['low'], q['close'])
-            if None not in (o_, h_, l_, c_) and t + 3600 <= time.time()]
-    view, pos, closed = swing_brain(a, bars, px, '1-hour')
+    rows = [(t, o_, h_, l_, c_) for t, o_, h_, l_, c_ in zip(y['timestamp'], q['open'], q['high'], q['low'], q['close']) if None not in (o_, h_, l_, c_)]
+    bars = [r for r in rows if r[0] % 3600 == 0 and r[0] + 3600 <= time.time()]
+    new = [r for r in rows if r[0] > bars[-1][0]]                      # the hour being made (Yahoo's last row is the last price)
+    forming = (new[0][0], new[0][1], max(r[2] for r in new), min(r[3] for r in new), new[-1][4]) if new else None
+    view, pos, closed = ride_brain(a, bars, forming, px)
     vd, view = decide(a, px, view, pos)
     vt = votes_of(votes)
     nums = dict(px=px, vol_surge=surge, oi=oi, prem=prem, rv=rv15, vwap=vw, score=vt['score'], action=vd['action'])
@@ -696,9 +706,8 @@ def btc_snapshot():
              ('open interest', ov, ot),
              ('VWAP', 0 if not vw else 1 if mark > vw * 1.0005 else -1 if mark < vw * 0.9995 else 0,
               None if not vw or abs(mark / vw - 1) < 0.0005 else "above the last hour's VWAP" if mark > vw else "below the last hour's VWAP")]
-    k4 = get('https://fapi.binance.com/fapi/v1/klines?symbol=BTCUSDT&interval=4h&limit=1500', 55, 20)
-    bars = [(k[0] // 1000,) + tuple(float(x) for x in k[1:5]) for k in k4 if k[6] / 1000 <= time.time()]
-    view, pos, closed = swing_brain('btc', bars, mark, '4-hour')
+    k2 = [(k[0] // 1000,) + tuple(float(x) for x in k[1:5]) for k in get('https://fapi.binance.com/fapi/v1/klines?symbol=BTCUSDT&interval=2h&limit=1500', 12, 20)]
+    view, pos, closed = ride_brain('btc', k2[:-1], k2[-1], mark)
     vd, view = decide('btc', mark, view, pos)
     vt = votes_of(votes)
     nums = dict(px=mark, basis=basis, fund=fund, obi=obi, oi=oi, taker=taker, gex=gx, flip=fl, atm_iv=atm_iv, rv=rv15, edge=edge,
@@ -744,8 +753,8 @@ NOTIFY = []
 INDEXES = ('nifty', 'sensex')
 
 def track_file():
-    """The brain's calls from 24 December 2026 (signals.jsonl next to it: the engines before it, 8 - 23 December)."""
-    return os.path.join(DATA_DIR, 'flow', 'brain-calls.jsonl')
+    """The trades from 24 December 2026 (signals.jsonl next to it: the engines before, 8 - 23 December)."""
+    return os.path.join(DATA_DIR, 'flow', 'trades.jsonl')
 
 def track_write(e):
     os.makedirs(os.path.join(DATA_DIR, 'flow'), exist_ok=True)
@@ -762,6 +771,8 @@ def track_load():
                     continue
                 if e.get('ev') == 'open':
                     TRACK['open'][e['asset']] = e
+                elif e.get('ev') == 'tp' and e['asset'] in TRACK['open']:
+                    TRACK['open'][e['asset']]['hit'] = True
                 elif e.get('ev') == 'close':
                     o = TRACK['open'].pop(e['asset'], None)
                     if o:
@@ -781,16 +792,15 @@ def tell(text, title, a):
             pass
 
 def track_brain(a, s):
-    """The held call on paper: opened when the brain opens it (Nifty / Sensex: the 0.65-delta option at its live price),
-    kept while the brain keeps it, booked when it ends. A call that was already running when the program first saw it is
-    joined at the price then (Nifty / Sensex: only within 5 minutes)."""
+    """The trade on paper: opened when the brain opens it (Nifty / Sensex: the 0.65-delta option at its live price), booked
+    when it ends."""
     if a in MCX and not s['_open']:                     # no MCX price to trade at
         return
     now, pos, o, px, ix = now_ist(), s['_pos'], TRACK['open'].get(a), s['px'], a in INDEXES
     stamp = now.strftime('%Y-%m-%d %H:%M')
     if o and (not pos or pos['id'] != o['id']):
         t = next((c for c in s['_closed'] if c['id'] == o['id']), None)
-        out = t['px_out'] if t and ix else px
+        out = t['px_out'] if t and (ix or (t['reason'].startswith('SL') and o['side'] * (px - t['px_out']) > 0)) else px      # past the SL (a gap): the price there is
         pts = o['side'] * (out - o['px'])
         best, worst = (t['best'], t['worst']) if t else (max(pts, 0), min(pts, 0))
         c = dict(ev='close', asset=a, out_at=stamp, why_out=t['reason'] if t else 'closed', idx_out=round(out, 2), pts=round(pts, 2), pct=round(pts / o['px'] * 100, 2),
@@ -805,19 +815,24 @@ def track_brain(a, s):
              f"{worst:+,.0f} at worst." + (f" Option {o['opt']}: {o['entry']:,.1f} to {c['px_out']:,.1f}, Rs {c['rs']:+,} a lot." if c.get('rs') is not None else '') + ' Paper.',
              f"{s['name']} BOOK {o['action']} {pts:+,.0f} pts ({c['why_out']})", a)
         o = None
+    if o and pos['hit'] and not o.get('hit'):
+        o['hit'] = True
+        track_write(dict(ev='tp', asset=a, at=stamp))
+        tell(f"TP reached: {o['action']} {s['name']} from {o['px']:,.0f}. The SL moves to the entry, {o['px']:,.0f}: keep riding until a new signal. Paper.",
+             f"{s['name']} TP reached - keep riding", a)
     if pos and not o:
         m = now.hour * 60 + now.minute
-        if ix and (not pos['id'].startswith(str(now.date())) or m - int(pos['at'][:2]) * 60 - int(pos['at'][3:]) > 5):
-            return
-        o = dict(ev='open', asset=a, id=pos['id'], day=str(now.date()), at=stamp, side=pos['side'], action=pos['action'], px=round(pos['px'] if ix else px, 2),
-                 sl=pos['sl'] and round(pos['sl'], 2), strength=pos['strength'])
+        late = ix and m - int(pos['at'][:2]) * 60 - int(pos['at'][3:]) > 5       # the program was restarting: the index's points only
+        f = 1 if ix else px / pos['px']
+        o = dict(ev='open', asset=a, id=pos['id'], day=str(now.date()), at=stamp, side=pos['side'], action=pos['action'], px=round(pos['px'] * f, 2),
+                 sl=round(pos['sl'] * f, 2), tp=round(pos['tp'] * f, 2), strength=pos['strength'])
         opt = (s.get('_opt') or {}).get(pos['side'])
-        if opt:
+        if opt and not late:
             o.update(opt=opt['key'], entry=opt['prem'], lot=s['_lot'])
         track_write(o)
         TRACK['open'][a] = o
-        tell(f"{pos['action']} {s['name']} at {o['px']:,.0f}, SL {pos['sl']:,.0f}." + (f" {pos['strength']} call: {pos['why']}." if pos['strength'] else f" {pos['why']}.") +
-             (f" Option {o['opt']} at about Rs {o['entry']:,.1f}." if o.get('opt') else '') + ' Keep it until the SL or until the bias turns: no early booking. Paper.',
+        tell(f"{pos['action']} {s['name']} at {o['px']:,.0f}, SL {o['sl']:,.0f}, TP {o['tp']:,.0f}." + (f" {pos['strength']}: {pos['why']}." if pos['strength'] else '') +
+             (f" Option {o['opt']} at about Rs {o['entry']:,.1f}." if o.get('opt') else '') + ' At the TP the SL moves to the entry and it rides until a new signal. Paper.',
              f"{s['name']} {pos['action']}{' ' + o['opt'] if o.get('opt') else ''} {pos['strength']}".strip(), a)
 
 def track_stats(a=None):

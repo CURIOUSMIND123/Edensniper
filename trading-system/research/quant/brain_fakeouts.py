@@ -34,8 +34,8 @@ def features(n, D, T, other, heavy, poi, vix):
     for t in T:
         i, s, a, p = t[0], t[1], t[2], t[3]
         o, pc = O[i, 0], C[i - 1, -1]
-        r = dict(day=days[i], bp=B.net(t) / p * 1e4, stopped=t[8] in ('SL', 'push over'))
-        band = max(o, pc) * (1 + 1.25 * sig[i, a]) if s > 0 else min(o, pc) * (1 - 1.25 * sig[i, a])
+        r = dict(day=days[i], bp=B.net(t) / p * 1e4, stopped=t[8] .startswith("SL"))
+        band = max(o, pc) * (1 + brain.K * sig[i, a]) if s > 0 else min(o, pc) * (1 - brain.K * sig[i, a])
         r['far beyond the noise'] = s * (p - band) / p
         r['the opening minute had not jumped its way'] = -s * (C[i, 0] / o - 1)
         r['the other index the same way'] = s * (other[4][i, a] / other[1][i, 0] - 1) / sig[i, a] if other[0][i] == days[i] else np.nan

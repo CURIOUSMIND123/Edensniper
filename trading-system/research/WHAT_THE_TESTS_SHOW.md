@@ -2527,7 +2527,42 @@ moved to a random price nearby (same width) as the yardstick:
   crossed whole to count as broken), not from the zone: random zones of the same width "reverse" as often.
 - After a reversal and after a break price went the same distance. The touch itself does not say which it will be.
 
-## The brain: one call, held (`alerts/brain.py`; 23 December 2026)
+## One trade at a time, with an SL and a TP (`alerts/brain.py`; 24 December 2026)
+
+Asked: every entry has an SL and a TP; one trade at a time; a new signal the other way ends it at that price and starts the
+other side; until then it rides, above the TP too. This replaced the version in the next section after a day: that one had
+no TP and, on Bitcoin, turned every few weeks.
+
+Nifty / Sensex (`quant/one_trade_index.py`; entry beyond 1.0 times the normal distance from the open, SL 0.30%; bp of the index
+after costs, 2022-24 / 2025-26):
+
+| at a TP as far as the SL | Nifty | Sensex |
+|---|---|---|
+| SL to the entry, ride (chosen) | +1,993 / +1,650 | +1,719 / +1,281 |
+| nothing, ride | +1,502 / +970 | +1,338 / +843 |
+| a trailing SL | +1,508 / +1,247 | +1,279 / +1,202 |
+| booked (with the exit at the day's average) | +142 / +231 | +340 / +28 |
+
+The live code on history (`quant/brain_check.py`; the 0.65-delta option after its costs, 1 lot): Nifty 753 trades, 41% won,
++3,643 bp (t 3.3), Rs +1,49,594, worst run Rs -70,463; by year +38,544, -54,421, +74,620, +32,207, +58,643. Sensex 754, 40%,
++3,000 bp (t 2.7), Rs +1,69,466, worst run Rs -71,796; by year +31,133, -55,378, +1,11,130, +22,635, +59,944. 46% reached the
+TP. The version was picked with both periods in view, so expect less than this live.
+
+Bitcoin, crude and gold (`quant/one_trade.py`; a close beyond the last 60 closes, SL and TP three average candles):
+
+| | trades | won | total | worst run |
+|---|---|---|---|---|
+| Bitcoin 2018-2026, 2-hour candles, 1.1 a week | 511 | 23% | +418% of price (since 2023: +74%) | -56% |
+| crude, 2 years, 1-hour, 1.5 a week | 153 | 25% | +46% (t 0.8) | -42% |
+| gold, 2 years, 1-hour, 1.4 a week | 143 | 27% | +27% (t 1.0) | -12% |
+
+More trades did not help: Bitcoin on 1-hour candles breaking 20 closes gives 6-7 a week and lost or made nothing with falls of
+109-147% of price. Crude and gold are not proven: the neighbouring settings go from -32% to +80% on crude.
+
+The strength marks on these trades (average bp, 2023-24 / 2025-26): STRONG Nifty +9.2 / +8.0, Sensex +7.9 / +7.4; the rest
++1.1 to +5.7 and -1.5 to +6.2. Smaller than before, still the best group.
+
+## The held call before it (23 December 2026)
 
 Asked: keep a call until its SL or until the bias changes, show how far it went before it is booked, and work out what
 happens before the big moves. First what the old Flow did live on paper, 8 - 23 December: Nifty 20 trades, 5 won, -524

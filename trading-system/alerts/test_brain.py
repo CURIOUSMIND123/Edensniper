@@ -13,17 +13,27 @@ def rows(path):
 
 NOISE = [0.001] * 375                                       # a push = more than 0.125% from the open
 
-def test_a_sell_is_kept_to_the_end():
+def test_a_sell_rides_past_its_tp():
     r = brain.day_calls(1000, 1000, NOISE, rows([1000 - 0.05 * m for m in range(375)]))
-    assert [t['why'] for t in r['closed']] == ['15:15'] and r['closed'][0]['side'] == -1 and not r['open']
-    assert r['closed'][0]['pts'] > 15 and r['closed'][0]['worst'] == 0
+    t = r['closed'][0]
+    assert [x['why'] for x in r['closed']] == ['15:15'] and t['side'] == -1 and t['hit'] and t['pts'] > 4 * abs(t['tp'] - t['px'])
 
 def test_the_sl_ends_it_and_the_same_side_waits():
     r = brain.day_calls(1000, 1000, NOISE, rows([1000 + 0.1 * m for m in range(30)] + [999.5] * 31 + [1003] * 60))
-    assert [(t["side"], t["why"]) for t in r["closed"]] == [(1, "SL")] and r["open"]["side"] == 1       # inside the noise in between: a new push may count
+    assert [(t['side'], t['why']) for t in r['closed']] == [(1, 'SL')] and r['open']['side'] == 1       # inside the noise in between: a new push may count
     assert abs(r['closed'][0]['pts'] + r['closed'][0]['px'] * brain.SL) < 1e-9
     r = brain.day_calls(1000, 1000, NOISE, rows([1002.9] * 30 + [999.8] + [1002.9] * 60))      # still outside the noise at the next look: no second BUY
     assert len(r['closed']) == 1 and not r['open']
+
+def test_after_the_tp_it_cannot_lose():
+    r = brain.day_calls(1000, 1000, NOISE, rows([1002.9] * 30 + [1008] * 5 + [1001] * 20))
+    t = r['closed'][0]
+    assert t['pts'] == 0 and t['why'].startswith('SL at the entry') and t['best'] > 5
+
+def test_a_new_signal_ends_the_old_trade_and_starts_the_other():
+    r = brain.day_calls(1000, 1000, NOISE, rows([1002] * 59 + [998.9] * 2))       # no SL: 0.3% under 1002 is 998.99
+    r2 = brain.day_calls(1000, 1000, NOISE, rows([1001.5] * 59 + [998.6] * 2))    # the look at 10:15 finds it under the noise
+    assert r['closed'][0]['why'] == 'SL' and r2['closed'][0]['why'] == 'new signal' and r2['closed'][0]['px_out'] == 998.6 and r2['open']['side'] == -1
 
 def test_spikes_between_the_looks_give_no_call():
     p = [1000.0] * 375
@@ -31,24 +41,34 @@ def test_spikes_between_the_looks_give_no_call():
     r = brain.day_calls(1000, 1000, NOISE, rows(p))
     assert not r['closed'] and not r['open']
 
-def test_the_bias_turns():
-    b = [(i * 14400, 100 + i * .1, 100.2 + i * .1, 99.9 + i * .1, 100.1 + i * .1) for i in range(300)]
-    b += [((300 + i) * 14400, 130 - i * .3, 130.1 - i * .3, 129.6 - i * .3, 129.7 - i * .3) for i in range(120)]
-    r = brain.swing_calls(b)
-    assert r['open']['side'] == -1 and [t['why'] for t in r['closed']] == ['bias turned'] and r['closed'][0]['side'] == 1 and r['turn'] > b[-1][4]
+def test_ride_turns_and_the_forming_candle_can_only_stop_it():
+    b = [(i * 7200, 100 + i * .1, 100.3 + i * .1, 99.8 + i * .1, 100.1 + i * .1) for i in range(120)]
+    up = brain.ride_calls(b)['open']
+    assert up['side'] == 1 and up['hit'] and up['sl'] == up['px']
+    last = b[-1][4]
+    b2 = b + [((120 + i) * 7200, last - i * .3, last + .1 - i * .3, last - .4 - i * .3, last - .3 - i * .3) for i in range(20)]
+    r = brain.ride_calls(b2)
+    assert [t['side'] for t in r['closed']] == [1] and r['open']['side'] == -1
+    assert not brain.ride_calls(b, start=10 ** 9)['open']
+    f = brain.ride_calls(b2, (140 * 7200, 0, 1e9, 1e9, 0))
+    assert f['closed'][-1]['why'].startswith('SL') and not f['open']
+    assert brain.ride_calls(b, (120 * 7200, 0, last, last, 0))['open']['side'] == 1
 
 def test_the_paper_record_books_then_turns():
     flow.DATA_DIR = tempfile.mkdtemp()
     flow.TRACK.update(open={}, closed=[])
     said = []
     flow.NOTIFY[:] = [lambda text, title, a: said.append(title)]
-    buy = dict(id='1', side=1, action='BUY', at='-', px=100, sl=95, best=0, worst=0, strength='', why='w')
+    buy = dict(id='1', side=1, action='BUY', at='-', px=100, sl=95, tp=105, hit=False, best=0, worst=0, strength='', why='')
     s = dict(name='BTC', px=101.0, _pos=buy, _closed=[], _open=True)
     flow.track_brain('btc', s)
     flow.track_brain('btc', s)                              # kept: nothing new
-    s.update(px=110.0, _pos=dict(buy, id='2', side=-1, action='SELL', sl=120), _closed=[dict(id='1', best=15, worst=-2, reason='bias turned', px_out=110)])
+    s.update(px=108.0, _pos=dict(buy, hit=True))
     flow.track_brain('btc', s)
-    assert said == ['BTC BUY', 'BTC BOOK BUY +9 pts (bias turned)', 'BTC SELL'], said
+    flow.track_brain('btc', s)                              # the TP is said once
+    s.update(px=110.0, _pos=dict(buy, id='2', side=-1, action='SELL', sl=120, tp=100), _closed=[dict(id='1', best=15, worst=-2, reason='new signal', px_out=110)])
+    flow.track_brain('btc', s)
+    assert said == ['BTC BUY', 'BTC TP reached - keep riding', 'BTC BOOK BUY +9 pts (new signal)', 'BTC SELL'], said
     flow.TRACK.update(open={}, closed=[])
     flow.track_load()                                       # after a restart: the same call still open, the booked one kept
     assert flow.TRACK['open']['btc']['id'] == '2' and flow.track_stats('btc')['pts'] == 9

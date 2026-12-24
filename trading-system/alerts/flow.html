@@ -81,14 +81,14 @@ details li{margin:4px 0}
 <div id="cards"></div>
 <table id="extra"></table>
 </details>
-<details><summary>How to use the call</summary><ul>
-<li><b>One call, held.</b> Enter when it opens, put the SL in, then leave it. Out only when the SL trades, the push is over, the bias turns, or 15:15 (Nifty / Sensex).</li>
-<li><b>No early booking.</b> In the test, booking every call at +0.2% won more often (55%) and lost money. The best tenth of the calls made more than the whole profit.</li>
-<li><b>Expect more losses than wins:</b> about 4 of 10 calls win, but a win is twice a loss. Ten small losses in a row have happened.</li>
-<li><b>STRONG</b> calls (a quarter of them) made most of the profit: the 5 biggest stocks were trading heavier than usual, and the opening minute had not already jumped that way. WEAK calls made about nothing.</li>
-<li><b>Size:</b> work out the rupees lost at the SL first, then the quantity. The worst run in the test was Rs 62,000 on one Nifty lot.</li>
+<details><summary>How the trade works</summary><ul>
+<li><b>One trade at a time.</b> Entry with an SL and a TP at the same distance.</li>
+<li><b>At the TP</b> nothing is sold. The SL moves to the entry and the trade rides.</li>
+<li><b>New signal the other way:</b> the running trade ends at that price and the other side starts.</li>
+<li><b>Nifty / Sensex</b> also end at 15:15. STRONG = the 5 biggest stocks trading heavier than usual, and an opening minute that had not already jumped that way.</li>
+<li><b>Expect about 4 wins in 10</b> on Nifty / Sensex, with wins twice the losses. Work out the rupees lost at the SL before the quantity.</li>
 </ul></details>
-<div id="foot">Nifty / Sensex: a push is price further from the open than 1.25 times its normal distance at that minute (last 14 days), looked at every 30 minutes; SL 0.30%. Bitcoin, crude and gold: the 50, 100 and 200-bar averages agree; the SL follows them. The paper record starts on 24 December 2026. The server records every live measure each minute. GEX assumes dealers are long the calls and short the puts; stock weights are approximate.</div>
+<div id="foot">Nifty / Sensex: a push is price further from the open than normal at that minute (last 14 days), looked at every 30 minutes; SL and TP 0.30%. Bitcoin (2-hour candles), crude and gold (1-hour): a close beyond the last 60; SL and TP 3 average candles. GEX assumes dealers are long the calls and short the puts; stock weights are approximate.</div>
 <script>
 const $ = (id) => document.getElementById(id);
 const PV = '%PAGEVER%';
@@ -122,21 +122,21 @@ function render() {
     const o = C.option, tr = (A.track || {}).open;
     $('call').innerHTML = `<div class="run"><span class="big ${cls(C.now)}">${sg(C.now, 0)}</span><span>points now (${sg(C.pct)}%)</span>` +
       (C.strength ? `<span class="tag ${esc(C.strength)}">${esc(C.strength)}</span>` : '') + '</div><div class="g">' +
-      cell('Entry', fmt(C.px, 0)) + cell('Now', fmt(A.px, 0)) + cell('SL', C.sl == null ? '-' : fmt(C.sl, 0), 'dn') +
-      cell('Best so far', sg(C.best, 0), 'up') + cell('Worst so far', sg(C.worst, 0), 'dn') + cell('To the SL', C.sl == null ? '-' : fmt(Math.abs(A.px - C.sl), 0)) + '</div>' +
+      cell('Entry', fmt(C.px, 0)) + cell('SL', fmt(C.sl, 0), 'dn') + cell(C.hit ? 'TP (reached)' : 'TP', fmt(C.tp, 0), 'up') +
+      cell('Now', fmt(A.px, 0)) + cell('Best so far', sg(C.best, 0), 'up') + cell('Worst so far', sg(C.worst, 0), 'dn') + '</div>' +
+      (C.hit ? '<p><b>TP reached.</b> The SL is at the entry now. Riding until a new signal.</p>' : '') +
       (tr && tr.opt ? `<p>Option on paper: <b>${esc(tr.opt)}</b> bought at Rs ${fmt(tr.entry)}` + (tr.cur != null ? `, now Rs ${fmt(tr.cur)} (<b class="${cls(tr.cur - tr.entry)}">${sg((tr.cur - tr.entry) * tr.lot, 0)}</b> a lot)` : '') + '.</p>' :
         o ? `<p>Option: <b>${esc(o.key)}</b>, about Rs ${fmt(o.prem)} now (delta ${o.delta}).</p>` : '') +
-      `<p>${esc(C.why)}.</p>` + (B.avg ? `<p>Keep it. Next look ${esc(B.look || '15:15')}: out if price is back ${C.side > 0 ? 'below' : 'above'} the day's average, ${fmt(B.avg, 0)}.</p>` :
-        '<p>Keep it. The SL counts at a candle close and follows the averages.</p>' +
-        (C.sl == null ? '' : `<p><b>Not in it yet?</b> Entering now is late: it risks ${fmt(Math.abs(A.px - C.sl), 0)} points (${fmt(Math.abs(A.px - C.sl) / A.px * 100, 1)}%) to the SL.` +
-          (tr ? ` The paper record joined at ${fmt(tr.px, 0)}.` : '') + '</p>')) + odds;
+      `<p>Turns to <b>${C.side > 0 ? (A.brain.word || ['BUY', 'SELL'])[1] : (A.brain.word || ['BUY', 'SELL'])[0]}</b> ${C.side > 0 ? 'below' : 'above'} <b>${fmt(C.side > 0 ? B.down : B.up, 0)}</b>` +
+        (B.look ? `, next look ${esc(B.look)}` : ' at a candle close') + ': this trade ends there and the other side starts.</p>' +
+      (C.why ? `<p>${esc(C.why)}.</p>` : '') + odds;
   } else {
-    $('call').innerHTML = (B.up ? '<div class="g">' + cell('BUY CALL above', fmt(B.up, 0), 'up') + cell('BUY PUT below', fmt(B.down, 0), 'dn') + cell('Next look', esc(B.look || '-')) + '</div>' : '') +
+    $('call').innerHTML = (B.up ? '<div class="g">' + cell((B.word || ['BUY'])[0] + ' above', fmt(B.up, 0), 'up') + cell((B.word || ['', 'SELL'])[1] + ' below', fmt(B.down, 0), 'dn') + (B.look ? cell('Next look', esc(B.look)) : '') + '</div>' : '') +
       (B.note ? `<p>${esc(B.note)}</p>` : '') + odds;
   }
   const bk = (B.closed || []).slice(-1)[0], bd = $('booked');
   bd.hidden = !bk;
-  if (bk) bd.innerHTML = `<b>Last call booked: ${esc(bk.action)}</b>${bk.strength ? ` <span class="tag ${esc(bk.strength)}">${esc(bk.strength)}</span>` : ''}<br>` +
+  if (bk) bd.innerHTML = `<b>Last trade: ${esc(bk.action)}</b>${bk.strength ? ` <span class="tag ${esc(bk.strength)}">${esc(bk.strength)}</span>` : ''}<br>` +
     `${esc(bk.at)} at ${fmt(bk.px, 0)}, out ${esc(bk.out)} at ${fmt(bk.px_out, 0)} (${esc(bk.reason)}): <b class="${cls(bk.pts)}">${sg(bk.pts, 0)} points</b>. ` +
     `On the way: best <span class="up">${sg(bk.best, 0)}</span>, worst <span class="dn">${sg(bk.worst, 0)}</span>.`;
   $('why').innerHTML = (V.why || []).map((w) => `<li><span class="${w.v > 0 ? 'u' : 'd'}">${w.v > 0 ? '&#9650;' : '&#9660;'}</span> ${esc(w.t)}</li>`).join('');
@@ -155,11 +155,11 @@ function render() {
       'Sensex). No level type held or turned price better than a random price did: distance is what counts.</small>';
   }
   const st = (A.track || {}).stats || {n: 0};
-  $('record').innerHTML = (st.n ? `<b>Paper record since ${esc(st.since)}:</b> ${st.n} call${st.n > 1 ? 's' : ''}, ${st.won} won, <b class="${cls(st.pts)}">${sg(st.pts, 0)} points</b> (${sg(st.pct)}%)` +
-      (st.rs ? `, Rs ${sg(st.rs, 0)} a lot` : '') + '<div class="tw"><table><tr><th>in</th><th>out</th><th>call</th><th>price</th><th>points</th><th>best / worst</th><th>Rs a lot</th><th>why out</th></tr>' +
+  $('record').innerHTML = (st.n ? `<b>Paper record since ${esc(st.since)}:</b> ${st.n} trade${st.n > 1 ? 's' : ''}, ${st.won} won, <b class="${cls(st.pts)}">${sg(st.pts, 0)} points</b> (${sg(st.pct)}%)` +
+      (st.rs ? `, Rs ${sg(st.rs, 0)} a lot` : '') + '<div class="tw"><table><tr><th>in</th><th>out</th><th>trade</th><th>price</th><th>points</th><th>best / worst</th><th>Rs a lot</th><th>why out</th></tr>' +
       st.last.map((r) => `<tr><td>${esc(r.at.slice(5))}</td><td>${esc(r.out_at.slice(5))}</td><td>${esc(r.action)}${r.strength ? ' ' + esc(r.strength) : ''}${r.opt ? '<br><small>' + esc(r.opt) + '</small>' : ''}</td>` +
         `<td>${fmt(r.px, 0)} to ${fmt(r.idx_out, 0)}</td><td class="${cls(r.pts)}"><b>${sg(r.pts, 0)}</b></td><td>${sg(r.best, 0)} / ${sg(r.worst, 0)}</td>` +
-        `<td class="${cls(r.rs)}">${sg(r.rs, 0)}</td><td>${esc(r.why_out)}</td></tr>`).join('') + '</table></div>' : '<b>Paper record:</b> starts with the next call.') +
+        `<td class="${cls(r.rs)}">${sg(r.rs, 0)}</td><td>${esc(r.why_out)}</td></tr>`).join('') + '</table></div>' : '<b>Paper record:</b> starts with the next trade.') +
     `<br><small>Tested on history: ${esc(B.tested)}.</small>`;
   $('err').textContent = A.error ? 'last update failed: ' + A.error : '';
   $('at').textContent = 'updated ' + (A.at || '');

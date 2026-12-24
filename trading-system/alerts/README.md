@@ -122,17 +122,17 @@ assumed long calls and short puts), the basis and the futures' order-book imbala
 volatility, the futures' OI build-up and the 0.65-delta strikes. From 15:00 on an expiry day it uses the next
 expiry's chain. Each minute one row goes to DATA_DIR/flow/<day>.jsonl, so these measures can be tested once there is
 some history. The page is read from flow.html on every request (a change shows without a restart).
-The call on top (from 23 December 2026; `brain.py`, checks in `test_brain.py`): one bias per market, held.
-Nifty / Sensex (`day_calls()`): price further from the day's open than 1.25 times its normal distance at that minute
-(the last 14 sessions), looked at only every 30 minutes, opens it; out at the SL (0.30%, whenever it trades), at a
-30-minute look back through the day's average price ("push over") or beyond the other side ("bias turned"), or 15:15. No
-target. Strength (`money_sign()`): STRONG = the five big stocks' volume 1.25 times the usual for that half hour and an
-opening minute that had not already jumped that way; WEAK = neither. Bitcoin (4-hour candles, Binance), crude and gold
-(1-hour candles of CL / GC, Yahoo; moved to the MCX price) (`swing_calls()`): the 50, 100 and 200-bar averages all agree,
-until all three have turned. The day is replayed from the candles at every refresh, so a restart changes nothing.
-Paper (`track_brain()`): DATA_DIR/flow/brain-calls.jsonl (the engines before it: signals.jsonl); kind 'flow' events with
-the entry and SL, then the booking with the points, the best and the worst on the way; shown in the app only while "Flow
-alerts" is on (`/api/settings?flow_alerts=1`). The five votes stay as information, recorded each minute.
+The trade on top (from 24 December 2026; `brain.py`, checks in `test_brain.py`): one at a time, each with an SL and a TP at
+the same distance. At the TP nothing is sold: the SL moves to the entry and it rides. Out: the SL, or a new signal the
+other way (at that price; the other side starts). Nifty / Sensex (`day_calls()`): entry when a 30-minute look finds price
+further from the day's open than its normal distance at that minute (the last 14 sessions); SL and TP 0.30%; out at 15:15;
+the day is replayed from the candles at every refresh. Strength (`money_sign()`): STRONG = the five big stocks' volume 1.23
+/ 1.25 times the usual for that half hour and an opening minute that had not already jumped that way; WEAK = neither.
+Bitcoin (2-hour candles, Binance), crude and gold (1-hour candles of CL / GC, Yahoo, moved to the MCX price)
+(`ride_calls()`): entry on a close beyond the last 60 closes; SL and TP three average candle ranges; no trade from before
+`STARTED`. Paper (`track_brain()`): DATA_DIR/flow/trades.jsonl (the engines before: signals.jsonl, brain-calls.jsonl); kind
+'flow' events at the entry (SL, TP), the TP and the booking (points, the best and the worst on the way); shown in the app
+only while "Flow alerts" is on (`/api/settings?flow_alerts=1`). The five votes stay as information, recorded each minute.
 The move map (from 8 December 2026; `move_map()`, Nifty / Sensex): the 4 levels above and 4 below price - yesterday's
 high / low / close, the CPR and pivots R1 / S1 / R2 / S2 (the official daily candle), the first 15 minutes' high / low,
 round numbers (Nifty 100s, Sensex 500s), the most call OI above and put OI below; levels within 0.03% count as one -

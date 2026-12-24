@@ -104,6 +104,8 @@ Costs: 4 Nifty points or 12 Sensex points per trade. `pip install pandas scikit-
 | `brain_test.py`, `brain_detail.py` | January 2022 - 22 December 2026: one held bias (price beyond its normal distance from the open; kept until the day's average, the open or the turn), 90 versions, chosen on 2022-2024 and checked on 2025-2026; then by year and side, dearer costs, a coin for the side |
 | `brain_check.py` | The live code (`alerts/brain.py`) on history: Nifty / Sensex 2022-2026, Bitcoin 2018-2026, crude and gold from December 2024 |
 | `brain_fakeouts.py` | Every call of the live brain split by 16 things visible at the entry (volume of the five big stocks, the opening minute, gap, VIX, FII and retail positions ...): what separates fakeouts from real pushes |
+| `one_trade_index.py` | Nifty / Sensex 2022-2026: one trade at a time with an SL and a TP at 1-3 times its distance; at the TP keep riding, SL to the entry, trail or book |
+| `one_trade.py` | The same for Bitcoin 2018-2026, crude and gold from December 2024, on 1-, 2- and 4-hour candles: range breaks and averages |
 | `brain_swing.py` | Held calls round the clock for Bitcoin, crude and gold: range breaks and averages on 1-hour, 4-hour and daily candles, and three averages voting |
 | `big_moves.py` | What comes before the biggest tenth of days: Sensex from 1997, Nifty from 2007, crude and gold from 2000, Bitcoin from 2014, and FII / retail positions from 2021 |
 | `overnight.py` | Overnight against the day session, by the kind of day before; what the recorded options did overnight |
