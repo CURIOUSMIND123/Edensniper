@@ -1,2 +1,3 @@
 2026-10-23 14:01 IST: restart now for the paper D BUY / D SELL delta calls (asked by the user; no trade open)
 2026-12-03 09:20 IST: restart now - today's levels used 1 December as yesterday (2 December's candles were half-saved); fixed, asked by the user
+2026-12-24 09:27 IST: restart now - today's levels used 22 December as yesterday (the program was restarted at 00:13, before the exchange had published 23 December's minutes); they are out now
