@@ -38,29 +38,17 @@ details li{margin:4px 0}
 #why li{padding:4px 0;font-size:14px;border-bottom:1px solid #f0f3fa}
 #why .u{color:#089981;font-weight:700}#why .d{color:#f23645;font-weight:700}
 #record{margin:8px 10px;padding:8px 10px;border-radius:8px;background:#f8f9fb;font-size:13px}
-#record table{width:100%;margin:6px 0 0}#record td{font-size:12px;padding:3px 2px}#record td:first-child{width:auto}
-#risk{margin:0 10px;font-size:12px}
-#details{margin:8px 10px}#details summary{font-weight:700}
-#map{margin:8px 10px;border:1px solid #e0e3eb;border-radius:8px;padding:8px 10px}
-#map h4{margin:0 0 4px;font-size:14px}#map .now{font-size:13px;margin-bottom:6px}
-#map .cols{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-#map .lv{font-size:12px;padding:4px 0;border-bottom:1px solid #f0f3fa}
-#map .lv b{font-variant-numeric:tabular-nums}
-#map .odds{display:inline-block;min-width:34px;text-align:center;border-radius:4px;padding:0 4px;font-weight:700;font-size:11px;color:#fff}
-#map small{color:#787b86}
-#err{color:#f23645;padding:0 10px}
-#call{margin:8px 10px;border:1px solid #e0e3eb;border-radius:10px;padding:10px 12px}
-#call .run{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 10px}
-#call .big{font-size:34px;font-weight:800;line-height:1.1;font-variant-numeric:tabular-nums}
-#call .g{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0 0}
-#call .g div{min-width:0}#call .g small{display:block;color:#5d606b;font-size:12px}
-#call .g b{font-size:15px;font-variant-numeric:tabular-nums}
-#call p{margin:10px 0 0;font-size:13px;line-height:1.45}
-.tag{display:inline-block;border-radius:4px;padding:1px 7px;font-weight:700;font-size:12px;background:#eceff5;color:#131722}
-.tag.STRONG{background:#067a64;color:#fff}.tag.WEAK{background:#fdecee;color:#b71c2c}
-#booked{margin:8px 10px;border-radius:8px;padding:8px 12px;background:#f8f9fb;font-size:13px;line-height:1.5}
-#record table{width:100%;border-collapse:collapse;margin-top:6px}
-#record td,#record th{font-size:12px;padding:4px 6px 4px 0;text-align:left;border-bottom:1px solid #e9ecf2;white-space:nowrap}
+#list{margin:14px 10px}#list h3{margin:0 0 8px;font-size:16px}
+#list .tabs{display:flex;flex-wrap:wrap;gap:6px}
+#list button{border:1px solid #d5d9e2;background:#fff;color:#131722;border-radius:6px;padding:9px 10px;font:600 12px inherit;font-family:inherit;cursor:pointer}
+#list button.on{background:#131722;border-color:#131722;color:#fff}
+#list .nt{margin:8px 0;font-size:12px;color:#5d606b}
+#list .sum{display:grid;grid-template-columns:repeat(4,auto);gap:8px;padding:8px 0;border-bottom:2px solid #131722}
+#list small{display:block;color:#5d606b;font-size:11px}#list b{font-variant-numeric:tabular-nums}
+#list .tr{padding:12px 0;border-bottom:1px solid #e0e3eb}
+#list .th{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:14px}#list .th .r{margin-left:auto;font-size:16px}
+#list .g{display:grid;grid-template-columns:repeat(3,1fr);gap:7px 8px;margin-top:8px}#list .g div{min-width:0;overflow-wrap:anywhere}#list .g b{font-size:12.5px;font-weight:600}
+#list #more{width:100%;margin-top:10px;padding:12px}
 #record small{color:#5d606b}
 .tw{overflow-x:auto}
 </style></head><body>
@@ -73,6 +61,7 @@ details li{margin:4px 0}
 <div id="booked" hidden></div>
 <div id="record"></div>
 <div id="err"></div>
+<div id="list"></div>
 <details id="levels"><summary>Levels around price</summary><div id="map"></div></details>
 <details id="details"><summary>Live measures (information only, not calls)</summary>
 <ul id="why"></ul>
@@ -155,12 +144,8 @@ function render() {
       'Sensex). No level type held or turned price better than a random price did: distance is what counts.</small>';
   }
   const st = (A.track || {}).stats || {n: 0};
-  $('record').innerHTML = (st.n ? `<b>Paper record since ${esc(st.since)}:</b> ${st.n} trade${st.n > 1 ? 's' : ''}, ${st.won} won, <b class="${cls(st.pts)}">${sg(st.pts, 0)} points</b> (${sg(st.pct)}%)` +
-      (st.rs ? `, Rs ${sg(st.rs, 0)} a lot` : '') + '<div class="tw"><table><tr><th>in</th><th>out</th><th>trade</th><th>price</th><th>points</th><th>best / worst</th><th>Rs a lot</th><th>why out</th></tr>' +
-      st.last.map((r) => `<tr><td>${esc(r.at.slice(5))}</td><td>${esc(r.out_at.slice(5))}</td><td>${esc(r.action)}${r.strength ? ' ' + esc(r.strength) : ''}${r.opt ? '<br><small>' + esc(r.opt) + '</small>' : ''}</td>` +
-        `<td>${fmt(r.px, 0)} to ${fmt(r.idx_out, 0)}</td><td class="${cls(r.pts)}"><b>${sg(r.pts, 0)}</b></td><td>${sg(r.best, 0)} / ${sg(r.worst, 0)}</td>` +
-        `<td class="${cls(r.rs)}">${sg(r.rs, 0)}</td><td>${esc(r.why_out)}</td></tr>`).join('') + '</table></div>' : '<b>Paper record:</b> starts with the next trade.') +
-    `<br><small>Tested on history: ${esc(B.tested)}.</small>`;
+  $('record').innerHTML = `<b>Tested on history:</b> <small>${esc(B.tested)}.</small>`;
+  if (TR.a !== asset || TR.n !== st.n) loadTrades(st.n);
   $('err').textContent = A.error ? 'last update failed: ' + A.error : '';
   $('at').textContent = 'updated ' + (A.at || '');
   $('head').innerHTML = `<span class="nm">${esc(A.name)}</span><span class="px">${fmt(A.px)}</span>` +
@@ -171,6 +156,41 @@ function render() {
   $('cards').innerHTML = A.cards.map((c) => `<div class="card ${c.tone}"><div class="t"><span class="k">${esc(c.k)}</span>${esc(c.title)}</div>` +
     `<div class="v ${c.tone === 'up' ? 'up' : c.tone === 'dn' ? 'dn' : ''}">${esc(c.value)}</div><div class="m">${esc(c.meaning)}</div></div>`).join('');
   $('extra').innerHTML = (A.extra || []).map((r) => `<tr><td>${esc(r[0])}</td><td>${esc(r[1])}</td></tr>`).join('');
+}
+// every trade, with its details: this rule on paper, the same rule on history, the earlier rules on paper
+let TR = {a: null, n: null, d: null, tab: null, show: 20};
+async function loadTrades(n) {
+  TR = {a: asset, n: n, d: null, tab: null, show: 20};
+  drawTrades();
+  try {
+    const k = keyq(), d = await (await fetch('/api/flow_trades' + (k || '?') + (k ? '&' : '') + 'a=' + TR.a, {cache: 'no-store'})).json();
+    if (!d.now) { $('list').textContent = 'The list of all trades appears here after the server\'s next update.'; setTimeout(() => { TR.a = null; }, 60000); return; }
+    if (TR.a === asset) { TR.d = d; TR.tab = d.now.length ? 'now' : d.test.length ? 'test' : 'old'; drawTrades(); }
+  } catch (e) { $('list').textContent = 'The trade list did not load.'; TR.a = null; }
+}
+function drawTrades() {
+  const el = $('list'), D2 = TR.d;
+  if (!D2) { el.textContent = 'Loading the trades ...'; return; }
+  const cls = (x) => x > 0.004 ? 'up' : x < -0.004 ? 'dn' : '', sg = (x, d) => { if (x == null) return '-'; const r = Number(Number(x).toFixed(d == null ? 2 : d)) || 0; return (r > 0 ? '+' : '') + fmt(r, d); };
+  const tabs = [['now', 'This rule, paper'], ['test', 'This rule, on history'], ['old', 'Old rules, paper']];
+  const note = {now: 'Followed live from 24 December 2026.',
+    test: 'Worked out afterwards from the candles since 1 October 2026, not traded.' + (asset === 'crude' || asset === 'gold' ? ' World price in $, not MCX.' : ''),
+    old: 'The rules this one replaced, followed live 8 to 24 December 2026.'};
+  const T = D2[TR.tab], w = T.filter((t) => t.pts > 0).length, sum = (k) => T.reduce((x, t) => x + (t[k] || 0), 0);
+  const dp = asset === 'crude' && TR.tab === 'test' ? 2 : 0, cell = (t, x, k) => `<div><small>${t}</small><b class="${k || ''}">${x}</b></div>`;
+  const day = (x) => x ? new Date(x.slice(0, 10) + 'T00:00').toLocaleDateString('en-GB', {day: 'numeric', month: 'short'}) + ' ' + x.slice(11, 16) : '-';
+  el.innerHTML = '<h3>All trades</h3><div class="tabs">' + tabs.map((t) => `<button data-t="${t[0]}" class="${t[0] === TR.tab ? 'on' : ''}">${t[1]} (${D2[t[0]].length})</button>`).join('') + '</div>' +
+    `<p class="nt">${note[TR.tab]}</p>` + (T.length ? `<div class="sum">${cell('Trades', T.length)}${cell('Won', w + ' (' + Math.round(100 * w / T.length) + '%)')}${cell('Points', sg(sum('pts'), dp), cls(sum('pts')))}` +
+      (T.some((t) => t.rs != null) ? cell('Rs a lot', sg(sum('rs'), 0), cls(sum('rs'))) : cell('% of price', sg(sum('pct'), 1), cls(sum('pct')))) + '</div>' : '<p class="nt">No trade yet.</p>') +
+    T.slice(0, TR.show).map((t, i) => `<div class="tr"><div class="th"><b class="${/PUT|SELL/.test(t.action) ? 'dn' : 'up'}">${esc(t.action)}</b>${t.opt ? ' ' + esc(t.opt) : ''}${t.kind ? ` <span class="tag ${esc(t.kind)}">${esc(t.kind)}</span>` : ''}` +
+      `<b class="${cls(t.pts)} r">${sg(t.pts, dp)} pts</b></div><div class="g">` +
+      cell('In', esc(day(t.at))) + cell('Out', esc(day(t.out))) + cell('Why out', esc(t.why || '-')) +
+      cell('Entry', fmt(t.px, dp)) + cell('SL', fmt(t.sl, dp)) + cell(t.hit ? 'TP (reached)' : 'TP', fmt(t.tp, dp)) +
+      cell('Exit', fmt(t.out_px, dp)) + cell('Best / worst', t.best == null ? '-' : `${sg(t.best, dp)} / ${sg(t.worst, dp)}`) + cell('% of price', sg(t.pct), cls(t.pct)) +
+      (t.opt ? cell('Option in', 'Rs ' + fmt(t.entry)) + cell('Option out', t.exit == null ? '-' : 'Rs ' + fmt(t.exit)) + cell('Rs a lot', `${sg(t.rs, 0)} (${sg(t.ret, 1)}%)`, cls(t.rs)) : '') +
+      '</div></div>').join('') + (T.length > TR.show ? `<button id="more">Show ${Math.min(50, T.length - TR.show)} more of ${T.length - TR.show}</button>` : '');
+  for (const b of el.querySelectorAll('.tabs button')) b.onclick = () => { TR.tab = b.dataset.t; TR.show = 20; drawTrades(); };
+  if ($('more')) $('more').onclick = () => { TR.show += 50; drawTrades(); };
 }
 async function load() {
   if (busy) return;

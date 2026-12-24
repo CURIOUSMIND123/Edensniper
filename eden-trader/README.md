@@ -24,8 +24,8 @@ Nifty / Sensex CPR Breakout calls on your phone: an Android app with **notificat
   entry, SL and TP, the points now, the best and worst so far, the price at which it turns to the other side and (Nifty /
   Sensex) the 0.65-delta option on paper with its rupees. At the TP the SL moves to the entry and the trade rides; a new
   signal the other way ends it at that price and starts the other side; Nifty / Sensex end at 15:15. Without a trade it
-  shows the two prices that would open one. Under it the last trade, the paper record, the levels around price and the
-  live measures (information only). How it decides: `trading-system/alerts/brain.py`. **Flow alerts** (Settings, off until
+  shows the two prices that would open one. Under it every trade with its full details (this rule on paper, on history
+  since October, and the earlier rules), the levels around price and the live measures (information only). How it decides: `trading-system/alerts/brain.py`. **Flow alerts** (Settings, off until
   turned on) send each entry, TP and booking. Also at /flow (with the key).
 - **Options** (from 21 October 2026): the current expiry's option chain for Nifty and Sensex, live (prices, change,
   open interest and its change; the at-the-money strike in blue, the index price as an orange line, in-the-money

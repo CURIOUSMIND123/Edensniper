@@ -133,6 +133,9 @@ Bitcoin (2-hour candles, Binance), crude and gold (1-hour candles of CL / GC, Ya
 `STARTED`. Paper (`track_brain()`): DATA_DIR/flow/trades.jsonl (the engines before: signals.jsonl, brain-calls.jsonl); kind
 'flow' events at the entry (SL, TP), the TP and the booking (points, the best and the worst on the way); shown in the app
 only while "Flow alerts" is on (`/api/settings?flow_alerts=1`). The five votes stay as information, recorded each minute.
+The trade list (`trades()`, `/api/flow_trades?a=nifty`): every trade with its times, entry, SL, TP, exit, points, best and
+worst, option prices and rupees, in three lists: this rule on paper; this rule on history since October
+(`flow-tested.json`, made by research/quant/brain_trades.py, not traded); the earlier rules on paper, 8 - 24 December.
 The move map (from 8 December 2026; `move_map()`, Nifty / Sensex): the 4 levels above and 4 below price - yesterday's
 high / low / close, the CPR and pivots R1 / S1 / R2 / S2 (the official daily candle), the first 15 minutes' high / low,
 round numbers (Nifty 100s, Sensex 500s), the most call OI above and put OI below; levels within 0.03% count as one -

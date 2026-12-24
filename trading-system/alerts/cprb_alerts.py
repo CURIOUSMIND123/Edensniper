@@ -3711,6 +3711,10 @@ def serve_chart(names):
                 except Exception as e:
                     body = json.dumps(dict(error=f"Bitcoin not available ({e})")).encode()
                 ctype = 'application/json'
+            elif self.path.startswith('/api/flow_trades'):
+                import flow
+                a = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query).get('a', ['nifty'])[0]
+                body, ctype = json.dumps(flow.trades(a)).encode(), 'application/json'
             elif self.path.startswith('/api/flow'):
                 import flow
                 body, ctype = json.dumps(dict(flow.snapshot(), pv=flow_ver())).encode(), 'application/json'
@@ -3768,6 +3772,8 @@ def keep_serving(text):
 
 
 # ---------------- running ----------------
+LEVELS_WARNED = set()
+
 def load(names, today):
     """Contexts for each index for the session `today` (a date string)."""
     t0 = dt.date.fromisoformat(today)
@@ -3792,12 +3798,15 @@ def load(names, today):
             except Exception as e:
                 print(f"  {SPEC[n]['name']}: {last_daily} candles not available ({e})")
         out[n] = context(SPEC[n], sess, vol, today, daily)
-        if last_daily and out[n]['prev'] != last_daily:
+        out[n]['stale'] = bool(last_daily and out[n]['prev'] != last_daily)
+        if out[n]['stale']:
             msg = (f"{SPEC[n]['name']} WARNING: the 1-minute candles of {last_daily} (the last session) are not complete, so "
-                   f"today's levels use {out[n]['prev']}: the CPR and the calls may be wrong. Restart the program later.")
+                   f"today's levels use {out[n]['prev']}: the CPR and the calls may be wrong. The program asks again before the open.")
             print('  ' + msg)
             try:
-                record_event(msg, 'info', SPEC[n]['name'], title=f"{SPEC[n]['name']}: levels may be wrong today")
+                if (n, today) not in LEVELS_WARNED:                   # said once a day
+                    LEVELS_WARNED.add((n, today))
+                    record_event(msg, 'info', SPEC[n]['name'], title=f"{SPEC[n]['name']}: levels may be wrong today")
             except Exception:
                 pass
         if OIWALL_CALLS.get(n):
@@ -3806,6 +3815,21 @@ def load(names, today):
             except Exception as e:
                 print(f"  {SPEC[n]['name']}: yesterday's option OI not available ({e}); no OI WALL calls today")
     return out
+
+def morning_levels(names, today, cxs, plan_only=False):
+    """The levels worked out again shortly before the open: a program started at night can have loaded them before the
+    exchange had published the last session's minutes (3 and 24 December 2026: the levels of the session before that were
+    used). Sends the plan again when they changed. False when the last session still isn't complete (ask again)."""
+    new = load(names, today)
+    for n in names:
+        changed = new[n]['prev'] != cxs[n]['prev']
+        cxs[n] = new[n]
+        if changed:
+            PLANS[n] = plan_text(cxs[n])
+            alert(PLANS[n], push=not plan_only, kind='plan', index=cxs[n]['name'])
+            if CHART:
+                chart_update(n, cxs[n], [], [], OPEN - 1, today)
+    return not any(new[n].get('stale') for n in names)
 
 def replay(names, day, lots, ladder, hold=True):
     cxs = load(names, day)
@@ -3860,9 +3884,16 @@ def live(names, lots, ladder, plan_only=False, forever=False):
         for n in names:
             chart_update(n, cxs[n], [], [], OPEN - 1, today)
     seen, first, last_ts, waited, shown, last_c = set(), True, {}, False, {}, {}
+    ask = 0 if now.hour * 60 + now.minute < 525 or any(cxs[n].get('stale') for n in names) else None      # when the levels are worked out again
     while True:
         now = now_ist()
         mnow = now.hour * 60 + now.minute
+        if ask is not None and mnow >= 525 and time.time() >= ask:       # from 8:45, every 3 minutes until the last session is in
+            try:
+                ask = None if morning_levels(names, today, cxs) else time.time() + 180
+            except Exception as e:
+                print(f"  levels: data error ({e}); trying again")
+                ask = time.time() + 180
         if mnow < OPEN:
             print(f"\r  waiting for the 9:15 open ({hhmm(mnow)} now) ...", end='', flush=True)
             waited = True

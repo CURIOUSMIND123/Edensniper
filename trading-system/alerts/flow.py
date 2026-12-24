@@ -835,13 +835,52 @@ def track_brain(a, s):
              (f" Option {o['opt']} at about Rs {o['entry']:,.1f}." if o.get('opt') else '') + ' At the TP the SL moves to the entry and it rides until a new signal. Paper.',
              f"{s['name']} {pos['action']}{' ' + o['opt'] if o.get('opt') else ''} {pos['strength']}".strip(), a)
 
+def trade_row(c):
+    """One paper trade with everything known about it, whichever engine made it."""
+    side, px, out = c['side'], c.get('px'), c.get('idx_out')
+    if out is None and not c.get('opt'):                    # the old engines kept the price itself
+        px, out = c['entry'], c.get('px_out')
+    pts = c['pts'] if c.get('pts') is not None else side * (out - px) if out is not None else None
+    sl, tp = c.get('sl') or c.get('stp_idx'), c.get('tp') or c.get('tgt_idx')
+    return dict(at=c['at'], out=c.get('out_at'), action=c['action'], kind=c.get('strength') or c.get('scenario') or '', px=px, sl=sl, tp=tp,
+                hit=c.get('hit') or str(c.get('why_out') or '').startswith('target'), out_px=out, pts=pts and round(pts, 2),
+                pct=round(pts / px * 100, 2) if pts is not None and px else None, best=c.get('best'), worst=c.get('worst'), opt=c.get('opt'),
+                entry=c.get('entry') if c.get('opt') else None, exit=c.get('px_out') if c.get('opt') else None, ret=c.get('ret') if c.get('opt') else None,
+                rs=c.get('rs') if c.get('rs') is not None else round((c['px_out'] - c['entry']) * INDEX[c['asset']]['lot']) if c.get('opt') and c.get('px_out') else None,
+                lot=c.get('lot'), why=c.get('why_out'), plan=c.get('plan') if out is None and not tp else None)
+
+def trades(a):
+    """Every trade of an asset, newest first: now = this rule on paper; test = this rule on history since October
+    (flow-tested.json, not traded); old = the earlier rules on paper, 8 - 24 December."""
+    old, opened = [], {}
+    for f in ('signals.jsonl', 'brain-calls.jsonl'):
+        try:
+            with open(os.path.join(DATA_DIR, 'flow', f)) as h:
+                for line in h:
+                    e = json.loads(line)
+                    if e.get('asset') != a:
+                        continue
+                    if e['ev'] == 'open':
+                        opened[a] = e
+                    elif e['ev'] == 'close' and a in opened:
+                        old.append(trade_row(dict(opened.pop(a), **e)))
+        except (OSError, ValueError):
+            pass
+    try:
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'flow-tested.json')) as h:
+            test = json.load(h).get(a, [])
+    except (OSError, ValueError):
+        test = []
+    now = [trade_row(c) for c in TRACK['closed'] if c['asset'] == a]
+    return dict(now=now[::-1], test=test[::-1], old=old[::-1])
+
 def track_stats(a=None):
     cs = [c for c in TRACK['closed'] if a is None or c['asset'] == a]
     if not cs:
         return dict(n=0)
     return dict(n=len(cs), won=sum(c['pts'] > 0 for c in cs), since=min(c['at'] for c in cs)[:10], pts=round(sum(c['pts'] for c in cs), 1),
-                pct=round(sum(c['pct'] for c in cs), 2), rs=sum(c.get('rs') or 0 for c in cs),
-                last=[{k: c.get(k) for k in ('at', 'out_at', 'action', 'opt', 'strength', 'px', 'idx_out', 'pts', 'best', 'worst', 'entry', 'px_out', 'rs', 'why_out')} for c in cs[-12:]][::-1])
+                pct=round(sum(c['pct'] for c in cs), 2), rs=sum(c.get('rs') or 0 for c in cs))
+
 
 def refresh():
     jobs = [('nifty', lambda: index_snapshot('nifty')), ('sensex', lambda: index_snapshot('sensex')), ('crude', lambda: mcx_snapshot('crude')),
