@@ -25,10 +25,12 @@ def test_the_sl_ends_it_and_the_same_side_waits():
     r = brain.day_calls(1000, 1000, NOISE, rows([1002.9] * 30 + [999.8] + [1002.9] * 60))      # still outside the noise at the next look: no second BUY
     assert len(r['closed']) == 1 and not r['open']
 
-def test_after_the_tp_it_cannot_lose():
-    r = brain.day_calls(1000, 1000, NOISE, rows([1002.9] * 30 + [1008] * 5 + [1001] * 20))
+def test_after_the_tp_the_sl_follows_and_keeps_a_third():
+    r = brain.day_calls(1000, 1000, NOISE, rows([1002.9] * 30 + [1008.9] * 5 + [1001] * 20))                      # best 6, SL distance 3.0
     t = r['closed'][0]
-    assert t['pts'] == 0 and t['why'].startswith('SL at the entry') and t['best'] > 5
+    assert t['why'] == 'trailing SL' and abs(t['pts'] - (6 - 1002.9 * brain.SL)) < 1e-9
+    t = brain.day_calls(1000, 1000, NOISE, rows([1002.9] * 30 + [1006] * 5 + [1001] * 20))['closed'][0]              # just past the TP: a third of 3.1
+    assert t['why'] == 'trailing SL' and abs(t['pts'] - 3.1 / 3) < 1e-9
 
 def test_a_new_signal_ends_the_old_trade_and_starts_the_other():
     r = brain.day_calls(1000, 1000, NOISE, rows([1002] * 59 + [998.9] * 2))       # no SL: 0.3% under 1002 is 998.99
@@ -41,18 +43,22 @@ def test_spikes_between_the_looks_give_no_call():
     r = brain.day_calls(1000, 1000, NOISE, rows(p))
     assert not r['closed'] and not r['open']
 
-def test_ride_turns_and_the_forming_candle_can_only_stop_it():
+def test_ride_locks_half_and_leaves_when_the_data_turns():
     b = [(i * 7200, 100 + i * .1, 100.3 + i * .1, 99.8 + i * .1, 100.1 + i * .1) for i in range(120)]
     up = brain.ride_calls(b)['open']
-    assert up['side'] == 1 and up['hit'] and up['sl'] == up['px']
+    assert up['side'] == 1 and up['hit'] and abs(up['sl'] - up['px'] - up['best'] / 2) < 1e-9
     last = b[-1][4]
-    b2 = b + [((120 + i) * 7200, last - i * .3, last + .1 - i * .3, last - .4 - i * .3, last - .3 - i * .3) for i in range(20)]
-    r = brain.ride_calls(b2)
-    assert [t['side'] for t in r['closed']] == [1] and r['open']['side'] == -1
-    assert not brain.ride_calls(b, start=10 ** 9)['open']
-    f = brain.ride_calls(b2, (140 * 7200, 0, 1e9, 1e9, 0))
-    assert f['closed'][-1]['why'].startswith('SL') and not f['open']
-    assert brain.ride_calls(b, (120 * 7200, 0, last, last, 0))['open']['side'] == 1
+    down = lambda k, a: [((120 + i) * 7200, last - i * a, last + .1 - i * a, last - .1 - (i + 1) * a, last - (i + 1) * a) for i in range(k)]
+    r = brain.ride_calls(b + down(14, .1))                       # a slow fall: under the last 10 closes before the SL
+    assert [t['why'] for t in r['closed']] == ['the data turned'] and not r['open']
+    r = brain.ride_calls(b + down(60, .3))                       # goes on: the other side starts
+    assert r['open']['side'] == -1
+    f = brain.ride_calls(b, (120 * 7200, last, last, 0, 0))      # the candle being made can stop it
+    assert f['closed'][-1]['why'] == 'trailing SL' and not f['open'] and not brain.ride_calls(b, start=10 ** 9)['open']
+    gap = brain.ride_calls(b, (120 * 7200, 101, 101, 100, 100))  # opening past the SL: filled at the open
+    assert gap['closed'][-1]['px_out'] == 101
+    t = brain.ride_calls(b, (120 * 7200, last, last + 50, last, last))['open']
+    assert t['best'] > 50 and t['sl'] == up['sl']                # its SL moves only when it has closed
 
 def test_the_paper_record_books_then_turns():
     flow.DATA_DIR = tempfile.mkdtemp()
@@ -72,6 +78,8 @@ def test_the_paper_record_books_then_turns():
     flow.TRACK.update(open={}, closed=[])
     flow.track_load()                                       # after a restart: the same call still open, the booked one kept
     assert flow.TRACK['open']['btc']['id'] == '2' and flow.track_stats('btc')['pts'] == 9
+    t = flow.trades('btc')['now']                           # the list: the running trade first, then the booked one
+    assert [(x['action'], x['out'] is None, x['pts']) for x in t] == [('SELL', True, None), ('BUY', False, 9)]
 
 if __name__ == '__main__':
     for k, f in list(globals().items()):

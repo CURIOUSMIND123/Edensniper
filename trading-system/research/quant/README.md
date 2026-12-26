@@ -105,6 +105,7 @@ Costs: 4 Nifty points or 12 Sensex points per trade. `pip install pandas scikit-
 | `brain_check.py` | The live code (`alerts/brain.py`) on history: Nifty / Sensex 2022-2026, Bitcoin 2018-2026, crude and gold from December 2024 |
 | `brain_fakeouts.py` | Every call of the live brain split by 16 things visible at the entry (volume of the five big stocks, the opening minute, gap, VIX, FII and retail positions ...): what separates fakeouts from real pushes |
 | `brain_trades.py` | Every trade of the live rule since 1 October 2026, for the Flow screen's trade list (writes `alerts/flow-tested.json`) |
+| `after_tp.py` | What to do once the TP is reached, on all five markets: SL at the entry, keep a share of the best profit, follow behind the price, leave when the data turns, book |
 | `one_trade_index.py` | Nifty / Sensex 2022-2026: one trade at a time with an SL and a TP at 1-3 times its distance; at the TP keep riding, SL to the entry, trail or book |
 | `one_trade.py` | The same for Bitcoin 2018-2026, crude and gold from December 2024, on 1-, 2- and 4-hour candles: range breaks and averages |
 | `brain_swing.py` | Held calls round the clock for Bitcoin, crude and gold: range breaks and averages on 1-hour, 4-hour and daily candles, and three averages voting |

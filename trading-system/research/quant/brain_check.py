@@ -1,6 +1,6 @@
 """The live brain (alerts/brain.py, the same code the server runs) on history. Nifty / Sensex: January 2022 - 22 December
-2026. Bitcoin 2018-2026, crude and gold from December 2024. The rule after the TP was picked in one_trade.py and
-one_trade_index.py. Costs: the index 0.02% of price a trade; the 0.65-delta option its measured time cost an hour (Nifty 1.7, Sensex
+2026. Bitcoin 2018-2026, crude and gold from December 2024. The entries were picked in one_trade.py and
+one_trade_index.py, what happens after the TP in after_tp.py (its '1R+1/3' and 'turn+1/2' are these trades). Costs: the index 0.02% of price a trade; the 0.65-delta option its measured time cost an hour (Nifty 1.7, Sensex
 4.0 points) and 2 / 6 points of spread and charges a trade; Bitcoin 0.10%, crude 0.05%, gold 0.03%.
 
     python brain_check.py nifty | sensex | btc | crude | gold
@@ -11,7 +11,6 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'
 import brain
 import brain_test as B
 import brain_swing as W
-import one_trade as Q
 
 LOT = {'nifty': 65, 'sensex': 20}
 HOUR, FEE = {'nifty': 1.7, 'sensex': 4.0}, {'nifty': 2.0, 'sensex': 6.0}
@@ -59,9 +58,6 @@ def index(n):
 def swing(n):
     b = W.bars(n, 2 if n == 'btc' else 1)
     T = brain.ride_calls([tuple(x) for x in b.tolist()])['closed']
-    old = Q.run(b, Q.signal(b, 'break', brain.RANGE), brain.ATRS, 1, 'entry', W.atr(b))      # the research code gives the same trades
-    k = len(old) - 5                                                # (it starts later: the first trades differ)
-    assert [round(t['pts'] / t['px'], 9) for t in T[-k:]] == [round(t[3], 9) for t in old[-k:]]
     x = np.array([(t['pts'] / t['px'] - W.COST[n]) * 100 for t in T])
     y = np.array([str(np.datetime64(int(t['out']), 's'))[:4] for t in T])
     print(f"{n.upper()}: {len(T)} calls, held {np.median([(t['out'] - t['t']) / 86400 for t in T]):.1f} days (median)")

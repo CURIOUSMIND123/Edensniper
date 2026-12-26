@@ -38,6 +38,26 @@ details li{margin:4px 0}
 #why li{padding:4px 0;font-size:14px;border-bottom:1px solid #f0f3fa}
 #why .u{color:#089981;font-weight:700}#why .d{color:#f23645;font-weight:700}
 #record{margin:8px 10px;padding:8px 10px;border-radius:8px;background:#f8f9fb;font-size:13px}
+#risk{margin:0 10px;font-size:12px}
+#details{margin:8px 10px}#details summary{font-weight:700}
+#map{margin:8px 10px;border:1px solid #e0e3eb;border-radius:8px;padding:8px 10px}
+#map h4{margin:0 0 4px;font-size:14px}#map .now{font-size:13px;margin-bottom:6px}
+#map .cols{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+#map .lv{font-size:12px;padding:4px 0;border-bottom:1px solid #f0f3fa}
+#map .lv b{font-variant-numeric:tabular-nums}
+#map .odds{display:inline-block;min-width:34px;text-align:center;border-radius:4px;padding:0 4px;font-weight:700;font-size:11px;color:#fff}
+#map small{color:#787b86}
+#err{color:#f23645;padding:0 10px}
+#call{margin:8px 10px;border:1px solid #e0e3eb;border-radius:10px;padding:10px 12px}
+#call .run{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 10px}
+#call .big{font-size:34px;font-weight:800;line-height:1.1;font-variant-numeric:tabular-nums}
+#call .g{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0 0}
+#call .g div{min-width:0}#call .g small{display:block;color:#5d606b;font-size:12px}
+#call .g b{font-size:15px;font-variant-numeric:tabular-nums}
+#call p{margin:10px 0 0;font-size:13px;line-height:1.45}
+.tag{display:inline-block;border-radius:4px;padding:1px 7px;font-weight:700;font-size:12px;background:#eceff5;color:#131722}
+.tag.STRONG{background:#067a64;color:#fff}.tag.WEAK{background:#fdecee;color:#b71c2c}
+#booked{margin:8px 10px;border-radius:8px;padding:8px 12px;background:#f8f9fb;font-size:13px;line-height:1.5}
 #list{margin:14px 10px}#list h3{margin:0 0 8px;font-size:16px}
 #list .tabs{display:flex;flex-wrap:wrap;gap:6px}
 #list button{border:1px solid #d5d9e2;background:#fff;color:#131722;border-radius:6px;padding:9px 10px;font:600 12px inherit;font-family:inherit;cursor:pointer}
@@ -72,12 +92,13 @@ details li{margin:4px 0}
 </details>
 <details><summary>How the trade works</summary><ul>
 <li><b>One trade at a time.</b> Entry with an SL and a TP at the same distance.</li>
-<li><b>At the TP</b> nothing is sold. The SL moves to the entry and the trade rides.</li>
+<li><b>At the TP</b> nothing is sold, but the SL starts to follow and locks profit: at least a third of the best profit on Nifty / Sensex, half on Bitcoin, crude and gold. The SL moves at each candle's close.</li>
+<li><b>Data turns:</b> after the TP, Bitcoin, crude and gold also end when a candle closes beyond the last 10 the other way.</li>
 <li><b>New signal the other way:</b> the running trade ends at that price and the other side starts.</li>
 <li><b>Nifty / Sensex</b> also end at 15:15. STRONG = the 5 biggest stocks trading heavier than usual, and an opening minute that had not already jumped that way.</li>
-<li><b>Expect about 4 wins in 10</b> on Nifty / Sensex, with wins twice the losses. Work out the rupees lost at the SL before the quantity.</li>
+<li><b>Expect about 5 wins in 10,</b> with wins and losses of about the same size. Work out the rupees lost at the SL before the quantity.</li>
 </ul></details>
-<div id="foot">Nifty / Sensex: a push is price further from the open than normal at that minute (last 14 days), looked at every 30 minutes; SL and TP 0.30%. Bitcoin (2-hour candles), crude and gold (1-hour): a close beyond the last 60; SL and TP 3 average candles. GEX assumes dealers are long the calls and short the puts; stock weights are approximate.</div>
+<div id="foot">Nifty / Sensex: a push is price further from the open than normal at that minute (last 14 days), looked at every 30 minutes; SL and TP 0.30%; after the TP the SL follows 0.30% behind and keeps a third. Bitcoin (2-hour candles), crude and gold (1-hour): a close beyond the last 60; SL and TP 3 average candles; after the TP the SL keeps half. GEX assumes dealers are long the calls and short the puts; stock weights are approximate.</div>
 <script>
 const $ = (id) => document.getElementById(id);
 const PV = '%PAGEVER%';
@@ -113,7 +134,7 @@ function render() {
       (C.strength ? `<span class="tag ${esc(C.strength)}">${esc(C.strength)}</span>` : '') + '</div><div class="g">' +
       cell('Entry', fmt(C.px, 0)) + cell('SL', fmt(C.sl, 0), 'dn') + cell(C.hit ? 'TP (reached)' : 'TP', fmt(C.tp, 0), 'up') +
       cell('Now', fmt(A.px, 0)) + cell('Best so far', sg(C.best, 0), 'up') + cell('Worst so far', sg(C.worst, 0), 'dn') + '</div>' +
-      (C.hit ? '<p><b>TP reached.</b> The SL is at the entry now. Riding until a new signal.</p>' : '') +
+      (C.hit ? `<p><b>TP reached.</b> The SL now follows: it locks <b class="up">${sg(C.side * (C.sl - C.px), 0)} points</b>` + (C.turn ? `. Out as well if the data turns: a candle closing ${C.side > 0 ? 'below' : 'above'} <b>${fmt(C.turn, 0)}</b>` : '') + '.</p>' : '') +
       (tr && tr.opt ? `<p>Option on paper: <b>${esc(tr.opt)}</b> bought at Rs ${fmt(tr.entry)}` + (tr.cur != null ? `, now Rs ${fmt(tr.cur)} (<b class="${cls(tr.cur - tr.entry)}">${sg((tr.cur - tr.entry) * tr.lot, 0)}</b> a lot)` : '') + '.</p>' :
         o ? `<p>Option: <b>${esc(o.key)}</b>, about Rs ${fmt(o.prem)} now (delta ${o.delta}).</p>` : '') +
       `<p>Turns to <b>${C.side > 0 ? (A.brain.word || ['BUY', 'SELL'])[1] : (A.brain.word || ['BUY', 'SELL'])[0]}</b> ${C.side > 0 ? 'below' : 'above'} <b>${fmt(C.side > 0 ? B.down : B.up, 0)}</b>` +
@@ -145,7 +166,9 @@ function render() {
   }
   const st = (A.track || {}).stats || {n: 0};
   $('record').innerHTML = `<b>Tested on history:</b> <small>${esc(B.tested)}.</small>`;
-  if (TR.a !== asset || TR.n !== st.n) loadTrades(st.n);
+  const run = C && (A.track || {}).open ? (A.track || {}).open.at : '';
+  if (TR.a !== asset || TR.n !== st.n + run) loadTrades(st.n + run);
+  else if (TR.d && TR.d.now[0] && !TR.d.now[0].out && C) { Object.assign(TR.d.now[0], {out_px: A.px, pts: C.now, pct: C.pct, best: C.best, worst: C.worst, sl: C.sl, tp: C.tp, hit: C.hit}); if (TR.tab === 'now') drawTrades(); }
   $('err').textContent = A.error ? 'last update failed: ' + A.error : '';
   $('at').textContent = 'updated ' + (A.at || '');
   $('head').innerHTML = `<span class="nm">${esc(A.name)}</span><span class="px">${fmt(A.px)}</span>` +
@@ -165,7 +188,7 @@ async function loadTrades(n) {
   try {
     const k = keyq(), d = await (await fetch('/api/flow_trades' + (k || '?') + (k ? '&' : '') + 'a=' + TR.a, {cache: 'no-store'})).json();
     if (!d.now) { $('list').textContent = 'The list of all trades appears here after the server\'s next update.'; setTimeout(() => { TR.a = null; }, 60000); return; }
-    if (TR.a === asset) { TR.d = d; TR.tab = d.now.length ? 'now' : d.test.length ? 'test' : 'old'; drawTrades(); }
+    if (TR.a === asset) { TR.d = d; TR.tab = d.now.length ? 'now' : d.test.length ? 'test' : 'old'; drawTrades(); render(); }
   } catch (e) { $('list').textContent = 'The trade list did not load.'; TR.a = null; }
 }
 function drawTrades() {
@@ -176,17 +199,17 @@ function drawTrades() {
   const note = {now: 'Followed live from 24 December 2026.',
     test: 'Worked out afterwards from the candles since 1 October 2026, not traded.' + (asset === 'crude' || asset === 'gold' ? ' World price in $, not MCX.' : ''),
     old: 'The rules this one replaced, followed live 8 to 24 December 2026.'};
-  const T = D2[TR.tab], w = T.filter((t) => t.pts > 0).length, sum = (k) => T.reduce((x, t) => x + (t[k] || 0), 0);
+  const T = D2[TR.tab], F = T.filter((t) => t.out), w = F.filter((t) => t.pts > 0).length, sum = (k) => F.reduce((x, t) => x + (t[k] || 0), 0);
   const dp = asset === 'crude' && TR.tab === 'test' ? 2 : 0, cell = (t, x, k) => `<div><small>${t}</small><b class="${k || ''}">${x}</b></div>`;
   const day = (x) => x ? new Date(x.slice(0, 10) + 'T00:00').toLocaleDateString('en-GB', {day: 'numeric', month: 'short'}) + ' ' + x.slice(11, 16) : '-';
   el.innerHTML = '<h3>All trades</h3><div class="tabs">' + tabs.map((t) => `<button data-t="${t[0]}" class="${t[0] === TR.tab ? 'on' : ''}">${t[1]} (${D2[t[0]].length})</button>`).join('') + '</div>' +
-    `<p class="nt">${note[TR.tab]}</p>` + (T.length ? `<div class="sum">${cell('Trades', T.length)}${cell('Won', w + ' (' + Math.round(100 * w / T.length) + '%)')}${cell('Points', sg(sum('pts'), dp), cls(sum('pts')))}` +
-      (T.some((t) => t.rs != null) ? cell('Rs a lot', sg(sum('rs'), 0), cls(sum('rs'))) : cell('% of price', sg(sum('pct'), 1), cls(sum('pct')))) + '</div>' : '<p class="nt">No trade yet.</p>') +
+    `<p class="nt">${note[TR.tab]}</p>` + (F.length ? `<div class="sum">${cell('Finished', F.length)}${cell('Won', w + ' (' + Math.round(100 * w / F.length) + '%)')}${cell('Points', sg(sum('pts'), dp), cls(sum('pts')))}` +
+      (F.some((t) => t.rs != null) ? cell('Rs a lot', sg(sum('rs'), 0), cls(sum('rs'))) : cell('% of price', sg(sum('pct'), 1), cls(sum('pct')))) + '</div>' : T.length ? '' : '<p class="nt">No trade yet.</p>') +
     T.slice(0, TR.show).map((t, i) => `<div class="tr"><div class="th"><b class="${/PUT|SELL/.test(t.action) ? 'dn' : 'up'}">${esc(t.action)}</b>${t.opt ? ' ' + esc(t.opt) : ''}${t.kind ? ` <span class="tag ${esc(t.kind)}">${esc(t.kind)}</span>` : ''}` +
       `<b class="${cls(t.pts)} r">${sg(t.pts, dp)} pts</b></div><div class="g">` +
-      cell('In', esc(day(t.at))) + cell('Out', esc(day(t.out))) + cell('Why out', esc(t.why || '-')) +
+      cell('In', esc(day(t.at))) + (t.out ? cell('Out', esc(day(t.out))) + cell('Why out', esc(t.why || '-')) : cell('Out', 'running') + cell('Why out', '-')) +
       cell('Entry', fmt(t.px, dp)) + cell('SL', fmt(t.sl, dp)) + cell(t.hit ? 'TP (reached)' : 'TP', fmt(t.tp, dp)) +
-      cell('Exit', fmt(t.out_px, dp)) + cell('Best / worst', t.best == null ? '-' : `${sg(t.best, dp)} / ${sg(t.worst, dp)}`) + cell('% of price', sg(t.pct), cls(t.pct)) +
+      cell(t.out ? 'Exit' : 'Price now', fmt(t.out_px, dp)) + cell('Best / worst', t.best == null ? '-' : `${sg(t.best, dp)} / ${sg(t.worst, dp)}`) + cell('% of price', sg(t.pct), cls(t.pct)) +
       (t.opt ? cell('Option in', 'Rs ' + fmt(t.entry)) + cell('Option out', t.exit == null ? '-' : 'Rs ' + fmt(t.exit)) + cell('Rs a lot', `${sg(t.rs, 0)} (${sg(t.ret, 1)}%)`, cls(t.rs)) : '') +
       '</div></div>').join('') + (T.length > TR.show ? `<button id="more">Show ${Math.min(50, T.length - TR.show)} more of ${T.length - TR.show}</button>` : '');
   for (const b of el.querySelectorAll('.tabs button')) b.onclick = () => { TR.tab = b.dataset.t; TR.show = 20; drawTrades(); };

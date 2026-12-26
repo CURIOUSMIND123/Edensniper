@@ -2527,6 +2527,29 @@ moved to a random price nearby (same width) as the yardstick:
   crossed whole to count as broken), not from the zone: random zones of the same width "reverse" as often.
 - After a reversal and after a break price went the same distance. The touch itself does not say which it will be.
 
+## After the TP: lock and follow (`quant/after_tp.py`; 26 December 2026)
+
+Asked: a Bitcoin BUY from 48,226 passed its TP, was 2,438 points up, and gave 1,750 back with the SL still at the entry. "Hold if
+the data shows no reversal, and trail." Total after costs, first part / rest (Nifty, Sensex 2022-24 / 2025-26 in bp; Bitcoin
+2018-22 / 2023-26, crude and gold 2025 / 2026 in % of price), and the share of trades won:
+
+| after the TP | Nifty | Sensex | Bitcoin | crude | gold |
+|---|---|---|---|---|---|
+| SL at the entry (until now) | +1,991 / +1,650, 42% | +1,718 / +1,247, 40% | +356 / +72, 23% | +21 / +22, 25% | +9 / +20, 27% |
+| **SL one distance behind, keeps 1/3** | **+1,770 / +1,472, 55%** | **+1,568 / +870, 54%** | +165 / +77 | +13 / +13 | +2 / +30 |
+| out when the data turns | +1,142 / +1,411 | +1,012 / +1,077 | +180 / +78, 41% | +19 / +28, 43% | +12 / +38, 46% |
+| **out when it turns, keeps 1/2** | +882 / +1,398 | +936 / +941 | **+125 / +57, 52%** | **+17 / +11, 51%** | **+4 / +35, 54%** |
+| booked at the TP | +236 / +669 | +155 / +397 | +174 / +8 | +2 / -1 | +7 / +18 |
+
+- The bold ones run live. They win about half of the trades instead of a quarter to two fifths and keep 52-58% of the best
+  profit of a trade that passed its TP (Bitcoin, crude and gold kept about 20% before).
+- The price: a smaller total. Nifty -11% (in rupees of the option about the same: +1,46,260 against +1,49,594, worst run
+  -57,376 against -70,463), Sensex -18%, Bitcoin -57% in 2018-2022 and -21% since. A few very long runs paid for the old rule.
+- Booking everything at the TP is the worst choice on Nifty, Sensex and crude, and makes nothing on Bitcoin since 2023.
+- Fills are the candle's open when it opens past the SL. With fills at the SL itself, tight trailing looked twice as good on
+  Bitcoin as it is.
+- Bitcoin made about nothing in 2025-2026 under either rule; crude and gold rest on two years.
+
 ## One trade at a time, with an SL and a TP (`alerts/brain.py`; 24 December 2026)
 
 Asked: every entry has an SL and a TP; one trade at a time; a new signal the other way ends it at that price and starts the

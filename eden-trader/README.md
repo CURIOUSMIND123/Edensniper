@@ -22,7 +22,8 @@ Nifty / Sensex CPR Breakout calls on your phone: an Android app with **notificat
   while it is on screen (up to 10 minutes).
 - **Flow** (from 24 December 2026): one trade at a time for Nifty, Sensex, MCX crude and gold, and Bitcoin, each with its
   entry, SL and TP, the points now, the best and worst so far, the price at which it turns to the other side and (Nifty /
-  Sensex) the 0.65-delta option on paper with its rupees. At the TP the SL moves to the entry and the trade rides; a new
+  Sensex) the 0.65-delta option on paper with its rupees. At the TP the trade rides on and the SL follows, locking at least
+  a third (Nifty / Sensex) or half (Bitcoin, crude, gold) of the best profit; a new
   signal the other way ends it at that price and starts the other side; Nifty / Sensex end at 15:15. Without a trade it
   shows the two prices that would open one. Under it every trade with its full details (this rule on paper, on history
   since October, and the earlier rules), the levels around price and the live measures (information only). How it decides: `trading-system/alerts/brain.py`. **Flow alerts** (Settings, off until

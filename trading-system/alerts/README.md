@@ -123,8 +123,10 @@ volatility, the futures' OI build-up and the 0.65-delta strikes. From 15:00 on a
 expiry's chain. Each minute one row goes to DATA_DIR/flow/<day>.jsonl, so these measures can be tested once there is
 some history. The page is read from flow.html on every request (a change shows without a restart).
 The trade on top (from 24 December 2026; `brain.py`, checks in `test_brain.py`): one at a time, each with an SL and a TP at
-the same distance. At the TP nothing is sold: the SL moves to the entry and it rides. Out: the SL, or a new signal the
-other way (at that price; the other side starts). Nifty / Sensex (`day_calls()`): entry when a 30-minute look finds price
+the same distance. At the TP nothing is sold: it rides, and from there the SL follows and locks profit (26 December 2026):
+Nifty / Sensex one SL distance behind the best price and at least a third of the best profit; Bitcoin, crude and gold half
+of the best profit, and out when a candle closes beyond the last 10 closes the other way ("the data turned"). The SL moves
+at a candle's close. Out: the SL, or a new signal the other way (at that price; the other side starts). Nifty / Sensex (`day_calls()`): entry when a 30-minute look finds price
 further from the day's open than its normal distance at that minute (the last 14 sessions); SL and TP 0.30%; out at 15:15;
 the day is replayed from the candles at every refresh. Strength (`money_sign()`): STRONG = the five big stocks' volume 1.23
 / 1.25 times the usual for that half hour and an opening minute that had not already jumped that way; WEAK = neither.

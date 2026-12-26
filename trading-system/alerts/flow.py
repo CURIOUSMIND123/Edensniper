@@ -270,11 +270,11 @@ MONEY_CUT = {'nifty': (1.23, 0.00046), 'sensex': (1.25, 0.00046)}          # vol
 MONEY_STOCKS = ('HDFC Bank', 'ICICI Bank', 'Reliance', 'Infosys', 'TCS')
 BIG_ODDS = ((0.82, 3), (0.91, 5), (0.99, 8), (1.12, 12), (99, 21))        # India VIX / its 120-day average -> % of days that were big (big_moves.py)
 TESTED = {                                 # research/quant/brain_check.py: this code on history, 1 lot, after costs
-    'nifty': 'Jan 2022 - Dec 2026: 753 trades, 41% won, wins twice the losses, +Rs 1,49,594 a lot; 2023 lost Rs 54,421; worst run -Rs 70,463',
-    'sensex': 'Jan 2022 - Dec 2026: 754 trades, 40% won, wins twice the losses, +Rs 1,69,466 a lot; 2023 lost Rs 55,378; worst run -Rs 71,796',
-    'btc': '2018 - Dec 2026: 511 trades, 23% won, average win +12% and loss -2.3% of price; 2022 and 2025 lost; worst run -56%',
-    'crude': 'Dec 2024 - Dec 2026 only: 153 trades, 25% won, average win +5.5% and loss -1.4%; worst run -42%: weak proof',
-    'gold': 'Dec 2024 - Dec 2026 only: 143 trades, 27% won, average win +2.9% and loss -0.8%; worst run -12%: weak proof'}
+    'nifty': 'Jan 2022 - Dec 2026: 759 trades, 55% won, +Rs 1,46,260 a lot; 2023 lost Rs 48,292; worst run -Rs 57,376',
+    'sensex': 'Jan 2022 - Dec 2026: 762 trades, 54% won, +Rs 1,33,776 a lot; 2023 lost Rs 48,841; worst run -Rs 60,085',
+    'btc': '2018 - Dec 2026: 810 trades, 52% won, average win and loss both about 4% of price, +169% in all; about nothing in 2025 - 2026: weak; worst run -89%',
+    'crude': 'Dec 2024 - Dec 2026 only: 242 trades, 51% won, +28% of price in all; worst run -38%: weak proof',
+    'gold': 'Dec 2024 - Dec 2026 only: 237 trades, 54% won, +39% of price in all; worst run -12%: weak proof'}
 STARTED = 1798077600                       # Bitcoin, crude, gold: trades from the candles after 24 December 2026 7:30 on, none from before the app followed them
 
 def session_rows(rows):
@@ -363,19 +363,24 @@ def ride_brain(a, bars, forming, px):
     paper record opened keeps the MCX price it was opened at, the world price's moves are applied to that."""
     R_ = brain.ride_calls(bars, forming, STARTED)
     now_f = px / (forming or bars[-1])[4]
-    hrs = bars[-1][0] - bars[-2][0]
+    hrs = 7200 if a == 'btc' else 3600                                  # the candle's length
     when = lambda t: dt.datetime.fromtimestamp(t, IST).strftime('%d %b %H:%M')
-    paid = {o['id']: o['px'] for o in TRACK['closed'] + list(TRACK['open'].values()) if o['asset'] == a}
+    mine = {o['id']: o for o in TRACK['closed'] + list(TRACK['open'].values()) if o['asset'] == a}
     def view(t):
         i = str(int(t['t']))
-        f = paid[i] / t['px'] if i in paid else now_f if a in MCX else 1.0
+        f = mine[i]['px'] / t['px'] if i in mine else now_f if a in MCX else 1.0
         return dict(id=i, side=t['side'], action=WORDS[a][0 if t['side'] > 0 else 1], at=when(t['t'] + hrs), px=t['px'] * f, sl=t['sl'] * f, tp=t['tp'] * f, hit=t['hit'],
                     best=t['best'] * f, worst=t['worst'] * f, strength='', why=''), f
     closed = []
     for t in R_['closed'][-3:]:
         x, f = view(t)
-        closed.append(dict(x, out=when(t['out'] + hrs), px_out=t['px_out'] * f, pts=t['pts'] * f, reason=t['why']))
-    pos = view(R_['open'])[0] if R_['open'] else None
+        r = mine.get(x['id']) or {}                                      # booked on paper: what the record says
+        closed.append(dict(x, out=when(t['out'] + hrs), px_out=r.get('idx_out') or t['px_out'] * f, pts=r['pts'] if r.get('pts') is not None else t['pts'] * f, reason=t['why']))
+    pos = None
+    if R_['open']:
+        pos, f = view(R_['open'])
+        pos['turn'] = (R_['turn_down'] if pos['side'] > 0 else R_['turn_up']) * f
+        pos['late'] = time.time() - R_['open']['t'] - hrs > (hrs if a == 'btc' else 64 * 3600)       # MCX is shut at night and at weekends
     k = now_f if a in MCX else 1.0
     return dict(tested=TESTED[a], closed=closed, up=R_['up'] * k, down=R_['down'] * k, wait=None if pos else 'No real push yet',
                 note=f"Only a {hrs // 3600:.0f}-hour candle closing outside these two lines opens a trade."), pos, closed
@@ -818,10 +823,12 @@ def track_brain(a, s):
     if o and pos['hit'] and not o.get('hit'):
         o['hit'] = True
         track_write(dict(ev='tp', asset=a, at=stamp))
-        tell(f"TP reached: {o['action']} {s['name']} from {o['px']:,.0f}. The SL moves to the entry, {o['px']:,.0f}: keep riding until a new signal. Paper.",
+        tell(f"TP reached: {o['action']} {s['name']} from {o['px']:,.0f}, now {px:,.0f}. Keep riding: from here the SL follows and locks profit, it is on the Flow screen. Paper.",
              f"{s['name']} TP reached - keep riding", a)
     if pos and not o:
         m = now.hour * 60 + now.minute
+        if pos.get('late'):                                             # began while the program was not watching: not a trade it could have made
+            return
         late = ix and m - int(pos['at'][:2]) * 60 - int(pos['at'][3:]) > 5       # the program was restarting: the index's points only
         f = 1 if ix else px / pos['px']
         o = dict(ev='open', asset=a, id=pos['id'], day=str(now.date()), at=stamp, side=pos['side'], action=pos['action'], px=round(pos['px'] * f, 2),
@@ -832,13 +839,13 @@ def track_brain(a, s):
         track_write(o)
         TRACK['open'][a] = o
         tell(f"{pos['action']} {s['name']} at {o['px']:,.0f}, SL {o['sl']:,.0f}, TP {o['tp']:,.0f}." + (f" {pos['strength']}: {pos['why']}." if pos['strength'] else '') +
-             (f" Option {o['opt']} at about Rs {o['entry']:,.1f}." if o.get('opt') else '') + ' At the TP the SL moves to the entry and it rides until a new signal. Paper.',
+             (f" Option {o['opt']} at about Rs {o['entry']:,.1f}." if o.get('opt') else '') + ' At the TP it rides on and the SL follows to lock profit. Paper.',
              f"{s['name']} {pos['action']}{' ' + o['opt'] if o.get('opt') else ''} {pos['strength']}".strip(), a)
 
 def trade_row(c):
     """One paper trade with everything known about it, whichever engine made it."""
     side, px, out = c['side'], c.get('px'), c.get('idx_out')
-    if out is None and not c.get('opt'):                    # the old engines kept the price itself
+    if out is None and c.get('px_out') and not c.get('opt'):    # the old engines kept the price itself
         px, out = c['entry'], c.get('px_out')
     pts = c['pts'] if c.get('pts') is not None else side * (out - px) if out is not None else None
     sl, tp = c.get('sl') or c.get('stp_idx'), c.get('tp') or c.get('tgt_idx')
@@ -871,7 +878,7 @@ def trades(a):
             test = json.load(h).get(a, [])
     except (OSError, ValueError):
         test = []
-    now = [trade_row(c) for c in TRACK['closed'] if c['asset'] == a]
+    now = [trade_row(c) for c in TRACK['closed'] + [o for o in TRACK['open'].values() if o] if c['asset'] == a]      # the running one last
     return dict(now=now[::-1], test=test[::-1], old=old[::-1])
 
 def track_stats(a=None):
